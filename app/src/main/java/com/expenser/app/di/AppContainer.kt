@@ -2,6 +2,7 @@ package com.expenser.app.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import com.expenser.app.data.db.ExpenserDatabase
 import com.expenser.app.data.db.entity.UserEntity
 import com.expenser.app.data.model.ThemeMode
@@ -9,6 +10,7 @@ import com.expenser.app.data.reminder.ReminderScheduler
 import com.expenser.app.data.reminder.ReminderSetting
 import com.expenser.app.data.repo.BackupRepository
 import com.expenser.app.data.repo.CategoryRepository
+import com.expenser.app.data.repo.LoanRepository
 import com.expenser.app.data.repo.TransactionRepository
 import com.expenser.app.data.repo.UserRepository
 import com.expenser.app.ui.common.setCurrencyCode
@@ -62,7 +64,8 @@ class AppContainer(context: Context) {
     val categoryRepository = CategoryRepository(db.categoryDao(), ::currentUserId)
     val transactionRepository = TransactionRepository(db.transactionDao(), ::currentUserId)
     val userRepository = UserRepository(db.userDao(), ::currentUserId)
-    val backupRepository = BackupRepository(db, db.categoryDao(), db.transactionDao(), ::currentUserId)
+    val loanRepository = LoanRepository(db.loanDao(), ::currentUserId) { block -> db.withTransaction { block() } }
+    val backupRepository = BackupRepository(db, db.categoryDao(), db.transactionDao(), db.loanDao(), ::currentUserId)
 
     /** Process-lifetime scope, only for sharing state that outlives any one screen. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

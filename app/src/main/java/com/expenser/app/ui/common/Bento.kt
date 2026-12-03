@@ -125,6 +125,18 @@ fun amountTextColor(type: EntryType): Color {
 }
 
 /**
+ * The one inverted card on a screen (the dashboard's "Left this month", the Borrowed &
+ * lent totals). Fixed rather than a scheme slot: it stays dark in both themes, near-black
+ * on the light ground and a step above the dark one.
+ */
+@Composable
+@ReadOnlyComposable
+fun heroCardColor(): Color = if (isDarkScheme()) Color(0xFF27272A) else Color(0xFF09090B)
+
+/** Secondary text on [heroCardColor]. */
+val HeroMutedText = Color(0xFFA1A1AA)
+
+/**
  * Rose for text links and text buttons. The filled rose (#E11D48) is 4.1:1 on the dark
  * ground, under AA for body-size text; the lighter #FB7185 is 7.3:1 there. Light mode
  * keeps the brand rose, which is 4.7:1 on white.

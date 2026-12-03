@@ -1,8 +1,11 @@
 package com.expenser.app.data.backup
 
 import com.expenser.app.data.db.entity.CategoryEntity
+import com.expenser.app.data.db.entity.LoanEntryEntity
+import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.db.entity.TransactionEntity
 import com.expenser.app.data.model.EntryType
+import com.expenser.app.data.model.LoanDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,5 +85,30 @@ class CsvExportTest {
         assertEquals("2026-09-07,Coffee,3.50,Food,Expense,", lines[1])
         // Name has a comma and the note has quotes, so both are CSV-quoted/escaped.
         assertEquals("2026-09-05,\"Lunch, deli\",12.99,Food,Expense,\"with \"\"friends\"\"\"", lines[2])
+    }
+
+    @Test
+    fun `loan entries are rows named after the person, typed by what happened`() {
+        val data = BackupData(
+            categories = emptyList(),
+            transactions = emptyList(),
+            loans = LoanBackup(
+                people = listOf(LoanPersonEntity("p1", "Priya Nair", "priya nair", LoanDirection.Lent, "u")),
+                entries = listOf(
+                    LoanEntryEntity("e1", "p1", LoanDirection.Lent, 6_000_00, "2026-10-05", "Flat deposit", 1),
+                    LoanEntryEntity("e2", "p1", LoanDirection.Borrowed, 2_000_00, "2026-10-20", null, 2),
+                ),
+            ),
+        )
+
+        val lines = CsvExport.transactionsToCsv(data).trimEnd('\n').split('\n')
+
+        assertEquals(
+            listOf(
+                "2026-10-20,Priya Nair,2000.00,Borrowed & lent,Got back,",
+                "2026-10-05,Priya Nair,6000.00,Borrowed & lent,Lent,Flat deposit",
+            ),
+            lines.drop(1),
+        )
     }
 }
