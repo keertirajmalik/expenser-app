@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /**
@@ -38,30 +37,22 @@ fun SwipeToDeleteBox(
     content: @Composable () -> Unit,
 ) {
     val currentOnDelete by rememberUpdatedState(onDelete)
-    val density = LocalDensity.current
     val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
     // Plain remember, not rememberSwipeToDismissBoxState: that one is saveable, and a
     // LazyColumn saves it per item key, so a row restored by Undo (same key) would come
     // back still swiped away. A swipe in progress isn't worth keeping across rotation.
-    val state = remember {
-        SwipeToDismissBoxState(
-            initialValue = SwipeToDismissBoxValue.Settled,
-            density = density,
-            confirmValueChange = { value ->
-                if (value == SwipeToDismissBoxValue.EndToStart) {
-                    currentOnDelete()
-                    true
-                } else {
-                    false
-                }
-            },
-            positionalThreshold = positionalThreshold,
-        )
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold) }
+    // Only end-to-start has an anchor, so there's nothing to veto: a settled dismissal is
+    // always a delete. Remembered so its identity is stable: SwipeToDismissBox re-runs
+    // onDismiss whenever the lambda changes, which would delete the row a second time.
+    val onDismiss: (SwipeToDismissBoxValue) -> Unit = remember {
+        { value -> if (value == SwipeToDismissBoxValue.EndToStart) currentOnDelete() }
     }
     SwipeToDismissBox(
         state = state,
         modifier = modifier,
         enableDismissFromStartToEnd = false,
+        onDismiss = onDismiss,
         backgroundContent = {
             // Painted only mid-swipe: at rest the red would bleed through the row's
             // anti-aliased rounded corners as a pink fringe around every card.

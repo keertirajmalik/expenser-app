@@ -86,7 +86,9 @@ fun ReminderSection(
         if (!on) {
             requestDenied = false
             onEnabledChange(false)
-        } else if (permissionGranted) {
+        } else if (permissionGranted || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            // permissionGranted is already true below API 33; the version check makes it
+            // explicit that the request below only runs where POST_NOTIFICATIONS exists.
             onEnabledChange(true)
         } else {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
