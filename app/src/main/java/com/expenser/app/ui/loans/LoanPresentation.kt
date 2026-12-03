@@ -6,6 +6,7 @@ import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.model.LoanBalance
 import com.expenser.app.data.model.LoanDirection
+import com.expenser.app.data.model.entryLabel
 import com.expenser.app.data.model.loanBalance
 import com.expenser.app.data.model.personNameKey
 import com.expenser.app.ui.common.formatMoneyShort
@@ -53,15 +54,6 @@ fun List<LoanPersonView>.totals(): LoanTotals {
         owedMinor = owed.sumOf { it.balance.leftMinor },
         owedCount = owed.size,
     )
-}
-
-/** An entry from the person's side: "Borrowed" / "Returned" when you owe them, "Lent" / "Got back" when they owe you. */
-fun entryLabel(personDirection: LoanDirection, entryDirection: LoanDirection): String {
-    val adds = entryDirection == personDirection
-    return when (personDirection) {
-        LoanDirection.Borrowed -> if (adds) "Borrowed" else "Returned"
-        LoanDirection.Lent -> if (adds) "Lent" else "Got back"
-    }
 }
 
 /**

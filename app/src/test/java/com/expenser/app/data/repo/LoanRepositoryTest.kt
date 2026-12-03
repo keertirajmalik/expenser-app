@@ -42,6 +42,10 @@ class LoanRepositoryTest {
             this.entries.removeAll { it.id in ids }
             this.entries += entries
         }
+        override suspend fun getAllPeople() = people.values.toList()
+        override suspend fun getAllEntries() = entries.toList()
+        override suspend fun upsertPeople(people: List<LoanPersonEntity>) { people.forEach { this.people[it.id] = it } }
+        override suspend fun deleteAllPeople() { people.clear(); entries.clear() }
     }
 
     private val priya = LoanPersonEntity("p1", "Priya Nair", "priya nair", Lent, "u1")

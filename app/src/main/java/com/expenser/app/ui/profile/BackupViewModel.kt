@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import com.expenser.app.ExpenserApp
 import com.expenser.app.data.backup.BackupCodec
+import com.expenser.app.data.backup.BackupData
 import com.expenser.app.data.backup.BackupFileIO
 import com.expenser.app.data.backup.ContentResolverBackupFileIO
 import com.expenser.app.data.backup.CsvExport
@@ -32,22 +33,30 @@ class BackupViewModel(
     fun exportBackup(uri: Uri) = run("Couldn't save the backup.") {
         val data = backup.export()
         fileIO.write(uri, BackupCodec.encode(data))
-        "Backup saved · ${data.transactions.size} transactions, ${data.categories.size} categories"
+        "Backup saved · ${counts(data)}"
     }
 
     fun exportCsv(uri: Uri) = run("Couldn't export the CSV.") {
         val data = backup.export()
         fileIO.write(uri, CsvExport.transactionsToCsv(data))
-        "CSV exported · ${data.transactions.size} transactions"
+        val loanEntries = data.loans?.entries.orEmpty().size
+        "CSV exported · ${data.transactions.size} transactions" + if (loanEntries > 0) ", $loanEntries loan entries" else ""
     }
 
     fun importBackup(uri: Uri) = run("Couldn't read that backup file.") {
         val data = BackupCodec.decode(fileIO.read(uri))
         backup.restore(data)
-        "Restored · ${data.transactions.size} transactions, ${data.categories.size} categories"
+        "Restored · ${counts(data)}" + if (data.loans == null) " (loans kept: older backup)" else ""
     }
 
     fun consumeMessage() { _message.value = null }
+
+    /** "12 transactions, 6 categories, 3 people": people only when the backup has any. */
+    private fun counts(data: BackupData): String {
+        val people = data.loans?.people.orEmpty().size
+        return "${data.transactions.size} transactions, ${data.categories.size} categories" +
+            if (people > 0) ", $people ${if (people == 1) "person" else "people"}" else ""
+    }
 
     private fun run(errorMessage: String, block: suspend () -> String) {
         if (_busy.value) return

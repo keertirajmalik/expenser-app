@@ -65,7 +65,7 @@ class AppContainer(context: Context) {
     val transactionRepository = TransactionRepository(db.transactionDao(), ::currentUserId)
     val userRepository = UserRepository(db.userDao(), ::currentUserId)
     val loanRepository = LoanRepository(db.loanDao(), ::currentUserId) { block -> db.withTransaction { block() } }
-    val backupRepository = BackupRepository(db, db.categoryDao(), db.transactionDao(), ::currentUserId)
+    val backupRepository = BackupRepository(db, db.categoryDao(), db.transactionDao(), db.loanDao(), ::currentUserId)
 
     /** Process-lifetime scope, only for sharing state that outlives any one screen. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

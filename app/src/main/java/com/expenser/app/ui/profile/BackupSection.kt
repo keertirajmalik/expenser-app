@@ -89,7 +89,7 @@ fun BackupSection(
         AlertDialog(
             onDismissRequest = { confirmImport = false },
             title = { Text("Import backup?") },
-            text = { Text("This replaces all current categories and transactions with the contents of the backup file. This can't be undone.") },
+            text = { Text("This replaces all current categories, transactions and loans with the contents of the backup file. This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmImport = false

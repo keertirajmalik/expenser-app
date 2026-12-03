@@ -19,3 +19,15 @@ enum class LoanDirection {
     val opposite: LoanDirection
         get() = if (this == Borrowed) Lent else Borrowed
 }
+
+/**
+ * An entry from the person's side: "Borrowed" / "Returned" when you owe them, "Lent" /
+ * "Got back" when they owe you. Shared by the loan screens and the CSV export.
+ */
+fun entryLabel(personDirection: LoanDirection, entryDirection: LoanDirection): String {
+    val adds = entryDirection == personDirection
+    return when (personDirection) {
+        LoanDirection.Borrowed -> if (adds) "Borrowed" else "Returned"
+        LoanDirection.Lent -> if (adds) "Lent" else "Got back"
+    }
+}

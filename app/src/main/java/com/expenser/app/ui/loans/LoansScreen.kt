@@ -54,14 +54,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.expenser.app.data.model.EntryType
 import com.expenser.app.data.model.LoanDirection
+import com.expenser.app.data.model.entryLabel
 import com.expenser.app.ui.common.AddFab
 import com.expenser.app.ui.common.CategoryBadge
 import com.expenser.app.ui.common.EmptyState
 import com.expenser.app.ui.common.HeroMutedText
 import com.expenser.app.ui.common.RowDivider
 import com.expenser.app.ui.common.SegmentedControl
-import com.expenser.app.ui.common.amountTextColor
 import com.expenser.app.ui.common.Tint
+import com.expenser.app.ui.common.amountTextColor
 import com.expenser.app.ui.common.entriesLabel
 import com.expenser.app.ui.common.entryTypeTint
 import com.expenser.app.ui.common.formatMoneyShort
@@ -70,8 +71,8 @@ import com.expenser.app.ui.common.isDarkScheme
 import com.expenser.app.ui.common.linkColor
 import com.expenser.app.ui.common.shortDayLabel
 import com.expenser.app.ui.profile.ScreenTopActions
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 // Amounts and rules on the dark totals card, which stays dark in both themes.
 private val OweOnHero = Color(0xFFFDA4AF)

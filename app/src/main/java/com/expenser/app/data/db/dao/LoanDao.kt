@@ -52,4 +52,18 @@ interface LoanDao {
 
     @Upsert
     suspend fun upsertEntries(entries: List<LoanEntryEntity>)
+
+    /** One-shot snapshots for backup export. */
+    @Query("SELECT * FROM loan_people")
+    suspend fun getAllPeople(): List<LoanPersonEntity>
+
+    @Query("SELECT * FROM loan_entries")
+    suspend fun getAllEntries(): List<LoanEntryEntity>
+
+    @Upsert
+    suspend fun upsertPeople(people: List<LoanPersonEntity>)
+
+    /** Cascades to every entry. */
+    @Query("DELETE FROM loan_people")
+    suspend fun deleteAllPeople()
 }

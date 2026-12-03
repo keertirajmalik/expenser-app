@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.model.EntryType
 import com.expenser.app.data.model.LoanDirection
+import com.expenser.app.data.model.entryLabel
 import com.expenser.app.ui.common.CategoryBadge
 import com.expenser.app.ui.common.SectionLabel
 import com.expenser.app.ui.common.amountTextColor

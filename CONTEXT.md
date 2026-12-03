@@ -94,10 +94,11 @@ From the top bar of each: **Categories** and **Profile**.
   the person by typing: matching people are suggested, or the name becomes a new person.
 - **Categories:** filter by Type; this month's total per category.
 - **Profile:** name and photo, currency, theme, daily reminder, backup export /
-  import (JSON) and CSV export.
+  import (JSON, format v2 includes loans; restoring a v1 file keeps today's loans) and
+  CSV export (transactions and loan entries).
 
 Deferred: Excel import, auth, server sync, charts over time (trends across
-months), loans in backup export / import and CSV.
+months).
 
 ## Fixed decisions
 

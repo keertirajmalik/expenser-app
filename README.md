@@ -47,7 +47,7 @@ Screenshots use sample data.
   - currency (INR, USD, EUR, GBP, JPY, AUD, CAD, SGD, AED);
   - light, dark or system theme, previewed live;
   - an optional daily reminder notification.
-- **Your data**: export a full backup to a file and import it again, or export transactions as CSV.
+- **Your data**: export a full backup (including loans) to a file and import it again, or export transactions and loan entries as CSV.
 
 ## Design
 
