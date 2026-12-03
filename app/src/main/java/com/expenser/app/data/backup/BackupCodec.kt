@@ -1,16 +1,29 @@
 package com.expenser.app.data.backup
 
 import com.expenser.app.data.db.entity.CategoryEntity
+import com.expenser.app.data.db.entity.LoanEntryEntity
+import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.db.entity.TransactionEntity
 import com.expenser.app.data.model.EntryType
+import com.expenser.app.data.model.LoanDirection
+import com.expenser.app.data.model.loanBalance
+import com.expenser.app.data.model.personNameKey
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-/** The full contents of a backup: every category and transaction. */
+/** The full contents of a backup: every category, transaction and loan. */
 data class BackupData(
     val categories: List<CategoryEntity>,
     val transactions: List<TransactionEntity>,
+    /** Null for a version 1 backup, made before Borrowed & lent: restoring it keeps today's loans. */
+    val loans: LoanBackup? = null,
+)
+
+/** Everyone in Borrowed & lent and every entry with them. */
+data class LoanBackup(
+    val people: List<LoanPersonEntity>,
+    val entries: List<LoanEntryEntity>,
 )
 
 /**
@@ -19,7 +32,8 @@ data class BackupData(
  */
 object BackupCodec {
 
-    const val VERSION = 1
+    /** 2 added `loanPeople` and `loanEntries`; version 1 files still restore. */
+    const val VERSION = 2
 
     /**
      * Exactly four digits, two, two. Stricter than [LocalDate.parse], which also accepts
@@ -38,6 +52,12 @@ object BackupCodec {
         append(',')
         append("\"transactions\":")
         array(data.transactions) { writeFields(Transaction.all, it) }
+        append(',')
+        append("\"loanPeople\":")
+        array(data.loans?.people.orEmpty()) { writeFields(LoanPerson.all, it) }
+        append(',')
+        append("\"loanEntries\":")
+        array(data.loans?.entries.orEmpty()) { writeFields(LoanEntry.all, it) }
         append('}')
     }
 
@@ -53,7 +73,36 @@ object BackupCodec {
         }
         val categories = (root["categories"] as? List<*> ?: emptyList<Any?>()).map { it.toCategory() }
         val transactions = (root["transactions"] as? List<*> ?: emptyList<Any?>()).map { it.toTransaction() }
-        return BackupData(categories, transactions)
+        val loans = if (root.containsKey("loanPeople") || root.containsKey("loanEntries")) {
+            LoanBackup(
+                people = (root["loanPeople"] as? List<*> ?: emptyList<Any?>()).map { it.toLoanPerson() },
+                entries = (root["loanEntries"] as? List<*> ?: emptyList<Any?>()).map { it.toLoanEntry() },
+            ).also(::validate)
+        } else {
+            null
+        }
+        return BackupData(categories, transactions, loans)
+    }
+
+    /**
+     * The loan rules the app keeps, checked before a restore touches the database: every
+     * entry belongs to a person in the file, names are distinct (ignoring case), amounts
+     * are positive and nobody has more paid back than was borrowed or lent.
+     */
+    private fun validate(loans: LoanBackup) {
+        val people = loans.people.associateBy { it.id }
+        loans.people.groupBy { it.nameKey }.values.firstOrNull { it.size > 1 }?.let {
+            throw IllegalArgumentException("Backup has two people named \"${it.first().name}\".")
+        }
+        loans.entries.forEach { entry ->
+            require(entry.personId in people) { "Backup has a loan entry for a person who isn't in it." }
+            require(entry.amountMinor > 0) { "Backup has a loan entry with an amount of zero or less." }
+        }
+        val byPerson = loans.entries.groupBy { it.personId }
+        loans.people.forEach { person ->
+            val left = loanBalance(person.direction, byPerson[person.id].orEmpty()).leftMinor
+            require(left >= 0) { "Backup has more paid back than lent for ${person.name}." }
+        }
     }
 
     /**
@@ -92,6 +141,8 @@ object BackupCodec {
 
     private val writeEntryType: (StringBuilder, EntryType) -> Unit = { out, v -> out.append(Json.quote(v.name)) }
 
+    private val writeLoanDirection: (StringBuilder, LoanDirection) -> Unit = { out, v -> out.append(Json.quote(v.name)) }
+
     /**
      * `all` fixes the order the keys appear in the file. Nothing parses by position, but
      * holding it steady keeps two exports of the same data diffable.
@@ -121,6 +172,28 @@ object BackupCodec {
         val userId = Field("userId", TransactionEntity::userId, writeString) { m, k -> m.strOrNull(k) ?: "" }
 
         val all = listOf<Field<TransactionEntity, *>>(id, name, amountMinor, categoryId, date, note, type, userId)
+    }
+
+    /** No `nameKey`: it is derived from `name`, so decode works it out rather than trusting the file. */
+    private object LoanPerson {
+        val id = Field("id", LoanPersonEntity::id, writeString) { m, k -> m.str(k) }
+        val name = Field("name", LoanPersonEntity::name, writeString) { m, k -> m.str(k) }
+        val direction = Field("direction", LoanPersonEntity::direction, writeLoanDirection) { m, k -> m.loanDirection(k) }
+        val userId = Field("userId", LoanPersonEntity::userId, writeString) { m, k -> m.strOrNull(k) ?: "" }
+
+        val all = listOf<Field<LoanPersonEntity, *>>(id, name, direction, userId)
+    }
+
+    private object LoanEntry {
+        val id = Field("id", LoanEntryEntity::id, writeString) { m, k -> m.str(k) }
+        val personId = Field("personId", LoanEntryEntity::personId, writeString) { m, k -> m.str(k) }
+        val direction = Field("direction", LoanEntryEntity::direction, writeLoanDirection) { m, k -> m.loanDirection(k) }
+        val amountMinor = Field("amountMinor", LoanEntryEntity::amountMinor, writeLong) { m, k -> m.long(k) }
+        val date = Field("date", LoanEntryEntity::date, writeString) { m, k -> m.isoDate(k) }
+        val note = Field("note", LoanEntryEntity::note, writeStringOrNull) { m, k -> m.strOrNull(k) }
+        val createdAt = Field("createdAt", LoanEntryEntity::createdAt, writeLong) { m, k -> m.long(k) }
+
+        val all = listOf<Field<LoanEntryEntity, *>>(id, personId, direction, amountMinor, date, note, createdAt)
     }
 
     private inline fun <T> StringBuilder.array(items: List<T>, write: StringBuilder.(T) -> Unit) {
@@ -166,6 +239,31 @@ object BackupCodec {
         )
     }
 
+    private fun Any?.toLoanPerson(): LoanPersonEntity {
+        val m = asObject()
+        val name = LoanPerson.name.readFrom(m)
+        return LoanPersonEntity(
+            id = LoanPerson.id.readFrom(m),
+            name = name,
+            nameKey = personNameKey(name),
+            direction = LoanPerson.direction.readFrom(m),
+            userId = LoanPerson.userId.readFrom(m),
+        )
+    }
+
+    private fun Any?.toLoanEntry(): LoanEntryEntity {
+        val m = asObject()
+        return LoanEntryEntity(
+            id = LoanEntry.id.readFrom(m),
+            personId = LoanEntry.personId.readFrom(m),
+            direction = LoanEntry.direction.readFrom(m),
+            amountMinor = LoanEntry.amountMinor.readFrom(m),
+            date = LoanEntry.date.readFrom(m),
+            note = LoanEntry.note.readFrom(m),
+            createdAt = LoanEntry.createdAt.readFrom(m),
+        )
+    }
+
     private fun Any?.asObject(): Map<*, *> =
         this as? Map<*, *> ?: throw IllegalArgumentException("Malformed backup entry.")
 
@@ -177,6 +275,12 @@ object BackupCodec {
     private fun Map<*, *>.entryType(key: String): EntryType {
         val raw = str(key)
         return EntryType.entries.firstOrNull { it.name == raw }
+            ?: throw IllegalArgumentException("Unknown '$key' value '$raw'.")
+    }
+
+    private fun Map<*, *>.loanDirection(key: String): LoanDirection {
+        val raw = str(key)
+        return LoanDirection.entries.firstOrNull { it.name == raw }
             ?: throw IllegalArgumentException("Unknown '$key' value '$raw'.")
     }
 

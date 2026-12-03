@@ -1,9 +1,13 @@
 package com.expenser.app.data.backup
 
-import com.expenser.app.data.db.entity.TransactionEntity
+import com.expenser.app.data.model.entryLabel
 import kotlin.math.abs
 
-/** Renders transactions as spreadsheet-friendly CSV (export only, not restored). */
+/**
+ * Renders transactions and loan entries as spreadsheet-friendly CSV (export only, not
+ * restored). A loan entry's Name is the person, its Category "Borrowed & lent" and its
+ * Type what happened: Borrowed, Returned, Lent or Got back.
+ */
 object CsvExport {
 
     private const val HEADER = "Date,Name,Amount,Category,Type,Note"
@@ -16,24 +20,37 @@ object CsvExport {
      */
     private val FORMULA_TRIGGERS = setOf('=', '+', '-', '@', '\t', '\r')
 
+    const val LOANS_CATEGORY = "Borrowed & lent"
+
+    /** One CSV line before quoting; [name] and [category] and [note] are user text. */
+    private class Row(val date: String, val name: String, val amountMinor: Long, val category: String, val type: String, val note: String?)
+
     fun transactionsToCsv(data: BackupData): String {
         val categoryName = data.categories.associate { it.id to it.name }
+        val transactions = data.transactions.map { t ->
+            Row(t.date, t.name, t.amountMinor, categoryName[t.categoryId] ?: "", t.type.name, t.note)
+        }
+        val people = data.loans?.people.orEmpty().associateBy { it.id }
+        val loans = data.loans?.entries.orEmpty().mapNotNull { e ->
+            val person = people[e.personId] ?: return@mapNotNull null
+            Row(e.date, person.name, e.amountMinor, LOANS_CATEGORY, entryLabel(person.direction, e.direction), e.note)
+        }
         return buildString {
             append(HEADER).append('\n')
-            data.transactions
-                .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenBy { it.name.lowercase() })
-                .forEach { t ->
+            (transactions + loans)
+                .sortedWith(compareByDescending<Row> { it.date }.thenBy { it.name.lowercase() })
+                .forEach { r ->
                     val row = listOf(
-                        // Generated values: an ISO date, a fixed-point decimal and an enum
+                        // Generated values: an ISO date, a fixed-point decimal and a type
                         // name. Their shape is ours, so they pass through as literals -
                         // notably the amount, which starts with '-' when negative and has
                         // to stay a number the spreadsheet can total.
-                        field(t.date),
-                        userField(t.name),
-                        minorToDecimal(t.amountMinor),
-                        userField(categoryName[t.categoryId] ?: ""),
-                        field(t.type.name),
-                        userField(t.note ?: ""),
+                        field(r.date),
+                        userField(r.name),
+                        minorToDecimal(r.amountMinor),
+                        userField(r.category),
+                        field(r.type),
+                        userField(r.note ?: ""),
                     )
                     append(row.joinToString(",")).append('\n')
                 }
