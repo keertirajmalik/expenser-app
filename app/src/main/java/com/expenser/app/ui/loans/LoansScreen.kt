@@ -115,7 +115,11 @@ fun LoansScreen(
         }
     }
 
-    val shown = remember(people, tab) { people.filter { it.person.direction == tab } }
+    // Sides with anyone on them. The I owe / Owed to me switch only appears when both do;
+    // with one side there is nothing to switch between, so that side is shown.
+    val sides = remember(people) { LoanDirection.entries.filter { side -> people.any { it.person.direction == side } } }
+    val side = sides.singleOrNull() ?: tab
+    val shown = remember(people, side) { people.filter { it.person.direction == side } }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -130,7 +134,7 @@ fun LoansScreen(
         floatingActionButton = {
             AddFab("Add borrowed or lent money") {
                 entryPersonId = null
-                entryDirection = tab
+                entryDirection = side
                 entryOpen = true
             }
         },
@@ -142,7 +146,7 @@ fun LoansScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "totals") { TotalsCard(totals) }
-            item(key = "tabs") {
+            if (sides.size > 1) item(key = "tabs") {
                 SegmentedControl(
                     options = LoanDirection.entries,
                     selected = tab,
@@ -156,7 +160,8 @@ fun LoansScreen(
             if (loaded == null) {
                 // First load: nothing yet, rather than a flash of "nothing borrowed".
             } else if (shown.isEmpty()) {
-                item(key = "empty") { EmptyState(emptyMessage(tab, anyone = people.isNotEmpty())) }
+                // Only when nobody is on either side: otherwise one side is always shown.
+                item(key = "empty") { EmptyState("Nothing borrowed or lent yet.\nTap + to add an entry.") }
             } else {
                 items(shown, key = { it.person.id }) { person ->
                     PersonCard(person) { historyId = person.person.id }
@@ -219,12 +224,6 @@ fun LoansScreen(
             },
         )
     }
-}
-
-private fun emptyMessage(tab: LoanDirection, anyone: Boolean): String = when {
-    !anyone -> "Nothing borrowed or lent yet.\nTap + to add an entry."
-    tab == LoanDirection.Borrowed -> "You don't owe anyone."
-    else -> "Nobody owes you."
 }
 
 @Composable
