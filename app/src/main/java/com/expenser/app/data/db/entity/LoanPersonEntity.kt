@@ -22,7 +22,10 @@ data class LoanPersonEntity(
     val name: String,
     /** [com.expenser.app.data.model.personNameKey] of [name]: what lookups and the unique index use. */
     val nameKey: String,
-    /** Fixed by the first entry: [LoanDirection.Borrowed] = you owe them. */
+    /**
+     * Who owes whom now: [LoanDirection.Borrowed] = you owe them. Set by the first entry and
+     * moved by LoanRepository whenever paying back more than was owed flips it.
+     */
     val direction: LoanDirection,
     val userId: String,
 )

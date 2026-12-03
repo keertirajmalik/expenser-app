@@ -6,23 +6,32 @@ import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.model.LoanBalance
 import com.expenser.app.data.model.LoanDirection
+import com.expenser.app.data.model.LoanLedger
 import com.expenser.app.data.model.entryLabel
-import com.expenser.app.data.model.loanBalance
+import com.expenser.app.data.model.loanLedger
 import com.expenser.app.data.model.personNameKey
 import com.expenser.app.ui.common.formatMoneyShort
 
 /**
- * A person as the screen shows them: entries newest first, balance worked out once.
+ * A person as the screen shows them: entries newest first, replayed once into a [ledger].
  * Immutable so an unchanged card skips recomposition when another person's entry is saved.
  */
 @Immutable
 data class LoanPersonView(
     val person: LoanPersonEntity,
     val entries: List<LoanEntryEntity>,
-    val balance: LoanBalance,
+    val ledger: LoanLedger,
 ) {
-    val youOwe: Boolean get() = person.direction == LoanDirection.Borrowed
+    /** Who owes whom now; can differ from the first entry once someone paid back too much. */
+    val side: LoanDirection get() = ledger.side
+    val balance: LoanBalance get() = ledger.balance
+    val youOwe: Boolean get() = side == LoanDirection.Borrowed
     val firstName: String get() = firstName(person.name)
+
+    /** The side [entry] was recorded against, which is what its label reads from. */
+    fun sideAt(entry: LoanEntryEntity): LoanDirection = ledger.sideAt[entry.id] ?: side
+
+    fun toRecord() = LoanPersonWithEntries(person, entries)
 }
 
 /** "Priya" from "Priya Nair": how the screen addresses a person. */
@@ -36,7 +45,9 @@ fun List<LoanPersonWithEntries>.toViews(): List<LoanPersonView> =
         LoanPersonView(
             person = row.person,
             entries = row.entries.sortedWith(newestFirst),
-            balance = loanBalance(row.person.direction, row.entries),
+            // A person always has entries (their last one going takes them with it); the
+            // fallback only keeps a half-written row from breaking the list.
+            ledger = loanLedger(row.entries) ?: LoanLedger(row.person.direction, LoanBalance(0, 0), emptyMap(), emptyMap()),
         )
     }.sortedWith(compareByDescending<LoanPersonView> { it.entries.firstOrNull()?.date.orEmpty() }.thenBy { it.person.name })
 
@@ -72,7 +83,8 @@ fun directionOptions(personDirection: LoanDirection?): List<LoanDirection> =
 
 /** "For laptop repair · +1 more", from the notes on what was borrowed or lent; null when none has one. */
 fun purposeLine(view: LoanPersonView): String? {
-    val principal = view.entries.filter { it.direction == view.person.direction }
+    // What added to the debt on today's side: same direction as the side it was recorded against.
+    val principal = view.entries.filter { it.direction == view.side && view.sideAt(it) == view.side }
     // Kept as typed: lowercasing would turn "Goa trip" into "goa trip".
     val note = principal.lastOrNull { !it.note.isNullOrBlank() }?.note ?: return null
     val others = principal.size - 1
@@ -95,10 +107,6 @@ fun matchStart(name: String, q: String): Int {
     return if (i < 0) -1 else i + 1
 }
 
-/** What an entry does to what's left: adds in the person's own direction, takes away as a repayment. */
-fun leftChange(personDirection: LoanDirection, direction: LoanDirection, amountMinor: Long): Long =
-    if (direction == personDirection) amountMinor else -amountMinor
-
 /** "1 person", "3 people". */
 fun peopleLabel(count: Int): String = if (count == 1) "1 person" else "$count people"
 
@@ -107,31 +115,37 @@ fun balancePhrase(youOwe: Boolean, leftMinor: Long): String =
     if (youOwe) "you owe ${formatMoneyShort(leftMinor)}" else "owes you ${formatMoneyShort(leftMinor)}"
 
 /**
- * The entry sheet's save button, saying what saving will leave you with: "Save · Priya
- * owes you ₹6,000", "Save · all square with Rahul". [personDirection] is null for a
- * person who doesn't exist yet; [leftMinor] is what is left with an existing one.
+ * Where things would stand with a person after saving: [entries] (theirs, or none for
+ * someone new) without [replacing] (the entry being edited), plus the [candidate]. Null
+ * when there is nothing to replay.
  */
-fun saveLabel(
-    personName: String?,
-    personDirection: LoanDirection?,
-    leftMinor: Long,
-    direction: LoanDirection,
-    amountMinor: Long?,
-    money: (Long) -> String = ::formatMoneyShort,
-): String {
+fun ledgerAfter(entries: List<LoanEntryEntity>, replacing: LoanEntryEntity?, candidate: LoanEntryEntity): LoanLedger? =
+    loanLedger(entries.filter { it.id != replacing?.id } + candidate)
+
+/**
+ * The entry sheet's save button, saying what saving will leave you with: "Save · Priya
+ * owes you ₹6,000", "Save · all square with Rahul". [after] is the replay with the new
+ * entry in it ([ledgerAfter]), or null while there is no valid amount yet.
+ */
+fun saveLabel(personName: String?, after: LoanLedger?, money: (Long) -> String = ::formatMoneyShort): String {
     if (personName == null) return "Pick or add a person"
-    if (amountMinor == null || amountMinor <= 0) return "Save"
+    if (after == null) return "Save"
     val first = firstName(personName)
-    val owner = personDirection ?: direction
-    val after = when {
-        personDirection == null -> amountMinor
-        direction == personDirection -> leftMinor + amountMinor
-        else -> leftMinor - amountMinor
-    }
+    val left = after.balance.leftMinor
     return when {
-        after < 0 -> "Save"
-        after == 0L -> "Save · all square with $first"
-        owner == LoanDirection.Borrowed -> "Save · you owe $first ${money(after)}"
-        else -> "Save · $first owes you ${money(after)}"
+        // Saving settles them: nobody owes anything, so the person is removed (with Undo).
+        left == 0L -> "Save · all square, settles $first"
+        after.side == LoanDirection.Borrowed -> "Save · you owe $first ${money(left)}"
+        else -> "Save · $first owes you ${money(left)}"
     }
+}
+
+/**
+ * For a history row that paid back more than was owed: "₹2,000 over · Rahul now owes you".
+ * The excess moved the balance to the side the entry's money went.
+ */
+fun overpaidNote(view: LoanPersonView, entry: LoanEntryEntity, money: (Long) -> String = ::formatMoneyShort): String? {
+    val over = view.ledger.overpaidMinor[entry.id] ?: return null
+    val whoOwes = if (entry.direction == LoanDirection.Borrowed) "you now owe ${view.firstName}" else "${view.firstName} now owes you"
+    return "${money(over)} over · $whoOwes"
 }

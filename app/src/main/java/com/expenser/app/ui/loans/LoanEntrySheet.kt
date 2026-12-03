@@ -70,7 +70,6 @@ import com.expenser.app.ui.common.LocalDateSaver
 import com.expenser.app.ui.common.SegmentedControl
 import com.expenser.app.ui.common.amountTextColor
 import com.expenser.app.ui.common.filledFieldColors
-import com.expenser.app.ui.common.formatMoneyShort
 import com.expenser.app.ui.common.minorToInput
 import com.expenser.app.ui.common.parseMoneyOrNull
 import java.time.LocalDate
@@ -120,21 +119,27 @@ fun LoanEntrySheet(
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val personDirection = picked?.person?.direction
+    val personDirection = picked?.side
     val repays = personDirection != null && direction != personDirection
-    // What is left without the entry being edited: the base this entry is added to.
-    val base = (picked?.balance?.leftMinor ?: 0L) -
-        (editing?.let { e -> personDirection?.let { leftChange(it, e.direction, e.amountMinor) } } ?: 0L)
 
     val parsed = parseMoneyOrNull(amount)
-    val after = parsed?.let { base + leftChange(personDirection ?: direction, direction, it) }
-    // Same rule as LoanRepository: what is left never goes below zero.
-    val amountError = when {
-        amount.isNotBlank() && parsed == null -> AMOUNT_FORMAT_ERROR
-        after == null || after >= 0 -> null
-        !repays -> "Can't be under ${formatMoneyShort(-base)}: that much is already paid back."
-        base <= 0 -> "Nothing is left to pay back."
-        else -> "Only ${formatMoneyShort(base)} is left."
+    // No amount is refused: paying back more than is owed moves the person to the other
+    // side, and the save button says so ("Save · Rahul owes you ₹2,000").
+    val amountError = if (amount.isNotBlank() && parsed == null) AMOUNT_FORMAT_ERROR else null
+    // Where things would stand after saving: the person's entries with this one in place of
+    // the one being edited, replayed exactly as the list will replay them.
+    val after = parsed?.takeIf { it > 0 }?.let { amountMinor ->
+        val candidate = LoanEntryEntity(
+            id = editing?.id ?: "",
+            personId = picked?.person?.id ?: "",
+            direction = direction,
+            amountMinor = amountMinor,
+            date = date.toString(),
+            note = null,
+            // A new entry is recorded after everything already there.
+            createdAt = editing?.createdAt ?: Long.MAX_VALUE,
+        )
+        ledgerAfter(picked?.entries.orEmpty(), editing, candidate)
     }
     val newName = query.takeIf { addingNew }
     val personName = picked?.person?.name ?: newName
@@ -225,7 +230,7 @@ fun LoanEntrySheet(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text(
-                    saveLabel(personName, personDirection, base, direction, parsed),
+                    saveLabel(personName, after),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -234,36 +239,33 @@ fun LoanEntrySheet(
             }
 
             if (editing != null && picked != null) {
-                DeleteEntry(picked, base) { onDelete(editing) }
+                DeleteEntry(picked) { onDelete(editing) }
             }
         }
     }
 }
 
 /**
- * Delete for an entry being edited. Deleting the last entry removes the person, and
- * deleting a borrow that repayments depend on ([leftWithout] below zero) is refused.
+ * Delete for an entry being edited. Deleting the last entry removes the person; any other
+ * delete is allowed, and can move the person to the other side like any other change.
  */
 @Composable
-private fun DeleteEntry(person: LoanPersonView, leftWithout: Long, onDelete: () -> Unit) {
+private fun DeleteEntry(person: LoanPersonView, onDelete: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val last = person.entries.size == 1
-    val blocked = !last && leftWithout < 0
     OutlinedButton(
         onClick = onDelete,
-        enabled = !blocked,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.5.dp, if (blocked) colors.outlineVariant else colors.error),
+        border = BorderStroke(1.5.dp, colors.error),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
         modifier = Modifier.fillMaxWidth().height(52.dp),
     ) { Text("Delete entry", fontWeight = FontWeight.SemiBold) }
-    val caption = when {
-        last -> "This is ${person.firstName}'s only entry: deleting it removes them."
-        blocked -> "Delete the repayments first: they'd be more than what's left."
-        else -> null
-    }
-    if (caption != null) {
-        Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+    if (person.entries.size == 1) {
+        Text(
+            "This is ${person.firstName}'s only entry: deleting it removes them.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

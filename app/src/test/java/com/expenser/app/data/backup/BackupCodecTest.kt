@@ -167,7 +167,6 @@ class BackupCodecTest {
             "entry for a missing person" to backup(person, entry("p9", "Lent", 100)),
             "same name twice, differing case" to backup("$person,${person.replace("p1", "p2").replace("Priya Nair", "PRIYA nair")}", ""),
             "zero amount" to backup(person, entry("p1", "Lent", 0)),
-            "more got back than lent" to backup(person, "${entry("p1", "Lent", 100)},${entry("p1", "Borrowed", 101)}"),
         )
         cases.forEach { (case, json) ->
             assertThrows(case, IllegalArgumentException::class.java) { BackupCodec.decode(json) }

@@ -79,39 +79,38 @@ class LoanRepositoryTest {
     }
 
     @Test
-    fun `a repayment may clear what is left but not exceed it`() = runBlocking {
-        val dao = FakeLoanDao().apply {
-            insertPerson(priya)
-            insertEntry(LoanEntryEntity("e1", "p1", Lent, 6_000_00, "2026-10-05", "Flat deposit", createdAt = 1))
-        }
-        val repo = repo(dao)
+    fun `getting back more than is owed moves the person to the other side`() = runBlocking {
+        val dao = FakeLoanDao().apply { insertPerson(priya); insertEntry(entry("e1", Lent, 6_000_00)) }
 
-        assertThrows(LoanRuleViolation::class.java) {
-            runBlocking { repo.addEntry(LoanPersonRef.Existing("p1"), Borrowed, 6_000_01, "2026-10-20", null) }
-        }
-        assertEquals("rejected repayment must not be written", 1, dao.entries.size)
+        val settled = repo(dao).addEntry(LoanPersonRef.Existing("p1"), Borrowed, 8_000_00, "2026-10-20", null)
 
-        repo.addEntry(LoanPersonRef.Existing("p1"), Borrowed, 6_000_00, "2026-10-20", null)
-        assertEquals(2, dao.entries.size)
+        assertEquals("you now owe Priya the 2,000 over", Borrowed, dao.people.getValue("p1").direction)
+        assertEquals(null, settled)
     }
 
     @Test
-    fun `edits and deletes can't leave more paid back than was lent`() = runBlocking {
+    fun `a change that leaves nobody owing anything settles the person, returned for undo`() = runBlocking {
         val lent = entry("e1", Lent, 6_000_00)
-        val gotBack = entry("e2", Borrowed, 2_000_00)
-        val dao = FakeLoanDao().apply { insertPerson(priya); insertEntry(lent); insertEntry(gotBack) }
+        val dao = FakeLoanDao().apply { insertPerson(priya); insertEntry(lent) }
+
+        val settled = repo(dao).addEntry(LoanPersonRef.Existing("p1"), Borrowed, 6_000_00, "2026-10-20", null)
+
+        assertEquals(emptyMap<String, LoanPersonEntity>() to emptyList<LoanEntryEntity>(), dao.people to dao.entries)
+        assertEquals(priya to 2, settled?.let { it.person to it.entries.size })
+    }
+
+    @Test
+    fun `an edit or delete that crosses zero moves the person back`() = runBlocking {
+        val lent = entry("e1", Lent, 6_000_00)
+        val gotBack = entry("e2", Borrowed, 8_000_00) // 2,000 more than lent: you owe Priya
+        val dao = FakeLoanDao().apply { insertPerson(priya.copy(direction = Borrowed)); insertEntry(lent); insertEntry(gotBack) }
         val repo = repo(dao)
 
-        assertThrows(LoanRuleViolation::class.java) {
-            runBlocking { repo.updateEntry(lent, Lent, 1_999_99, lent.date, null) } // under what came back
-        }
-        assertThrows(LoanRuleViolation::class.java) {
-            runBlocking { repo.deleteEntry(lent) } // the repayment would be left owing nothing
-        }
-        assertEquals("rejected changes must not be written", listOf(lent, gotBack), dao.entries)
+        repo.updateEntry(gotBack, Borrowed, 5_000_00, gotBack.date, null)
+        assertEquals("only 5,000 came back: Priya owes you again", Lent, dao.people.getValue("p1").direction)
 
-        repo.updateEntry(lent, Lent, 2_000_00, lent.date, "Flat deposit") // exactly what came back
-        assertEquals(2_000_00L to "Flat deposit", dao.entries.single { it.id == "e1" }.let { it.amountMinor to it.note })
+        repo.deleteEntry(lent)
+        assertEquals("only the 5,000 is left: you owe Priya", Borrowed, dao.people.getValue("p1").direction)
     }
 
     @Test

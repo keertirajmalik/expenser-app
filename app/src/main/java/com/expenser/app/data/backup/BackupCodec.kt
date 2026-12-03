@@ -6,7 +6,6 @@ import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.db.entity.TransactionEntity
 import com.expenser.app.data.model.EntryType
 import com.expenser.app.data.model.LoanDirection
-import com.expenser.app.data.model.loanBalance
 import com.expenser.app.data.model.personNameKey
 import java.time.Instant
 import java.time.LocalDate
@@ -86,8 +85,9 @@ object BackupCodec {
 
     /**
      * The loan rules the app keeps, checked before a restore touches the database: every
-     * entry belongs to a person in the file, names are distinct (ignoring case), amounts
-     * are positive and nobody has more paid back than was borrowed or lent.
+     * entry belongs to a person in the file, names are distinct (ignoring case) and amounts
+     * are positive. Paying back more than was owed is allowed: it moves the person to the
+     * other side, which the app works out again from the entries.
      */
     private fun validate(loans: LoanBackup) {
         val people = loans.people.associateBy { it.id }
@@ -97,11 +97,6 @@ object BackupCodec {
         loans.entries.forEach { entry ->
             require(entry.personId in people) { "Backup has a loan entry for a person who isn't in it." }
             require(entry.amountMinor > 0) { "Backup has a loan entry with an amount of zero or less." }
-        }
-        val byPerson = loans.entries.groupBy { it.personId }
-        loans.people.forEach { person ->
-            val left = loanBalance(person.direction, byPerson[person.id].orEmpty()).leftMinor
-            require(left >= 0) { "Backup has more paid back than lent for ${person.name}." }
         }
     }
 

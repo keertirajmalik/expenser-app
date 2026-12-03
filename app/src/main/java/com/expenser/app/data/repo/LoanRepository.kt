@@ -5,7 +5,7 @@ import com.expenser.app.data.db.dao.LoanPersonWithEntries
 import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.model.LoanDirection
-import com.expenser.app.data.model.loanBalance
+import com.expenser.app.data.model.loanLedger
 import com.expenser.app.data.model.normalizePersonName
 import com.expenser.app.data.model.personNameKey
 import kotlinx.coroutines.flow.Flow
@@ -29,10 +29,12 @@ class LoanRepository(
     fun observePeople(): Flow<List<LoanPersonWithEntries>> = dao.observePeople()
 
     /*
-     * Every change keeps what is left at zero or above. Below zero would mean more was
-     * paid back than borrowed, flipping who owes whom, which a person's fixed direction
-     * can't show. So a repayment can't exceed what is left, an edit can't push it under,
-     * and deleting a borrow that repayments depend on is refused.
+     * No change is refused for its amount. Paying back more than is owed moves the person
+     * to the other side (return ₹5,000 of ₹3,000 and they owe you ₹2,000), and so can an
+     * edit or delete that crosses zero. After every change [settleOrSyncSide] either settles
+     * a person who now owes nothing either way (deletes them, like the Settled button) or
+     * stores the side the replayed entries end on, which is what the tabs and totals group by.
+     * Each change returns the person it settled, if any, so the screen can offer Undo.
      */
 
     /**
@@ -46,8 +48,9 @@ class LoanRepository(
         amountMinor: Long,
         date: String,
         note: String?,
-    ) {
+    ): LoanPersonWithEntries? {
         requirePositive(amountMinor)
+        var settled: LoanPersonWithEntries? = null
         inTransaction {
             val target = resolve(person, direction)
             val entry = LoanEntryEntity(
@@ -59,41 +62,59 @@ class LoanRepository(
                 note = note?.trim()?.ifBlank { null },
                 createdAt = System.currentTimeMillis(),
             )
-            requireNotOverpaid(target, dao.entriesFor(target.id) + entry, "That's more than ${target.name} has left to pay.")
             dao.insertEntry(entry)
+            settled = settleOrSyncSide(target)
         }
+        return settled
     }
 
     /** Changes an entry in place; it keeps its id, person and [LoanEntryEntity.createdAt]. */
-    suspend fun updateEntry(entry: LoanEntryEntity, direction: LoanDirection, amountMinor: Long, date: String, note: String?) {
+    suspend fun updateEntry(entry: LoanEntryEntity, direction: LoanDirection, amountMinor: Long, date: String, note: String?): LoanPersonWithEntries? {
         requirePositive(amountMinor)
+        var settled: LoanPersonWithEntries? = null
         inTransaction {
             val person = personOf(entry)
             val updated = entry.copy(direction = direction, amountMinor = amountMinor, date = date, note = note?.trim()?.ifBlank { null })
-            val others = dao.entriesFor(person.id).filter { it.id != entry.id }
-            requireNotOverpaid(person, others + updated, "That would leave more paid back than ${person.name} borrowed or lent.")
             dao.upsertEntries(listOf(updated))
+            settled = settleOrSyncSide(person)
         }
+        return settled
     }
 
     /** Deletes one entry. The person's last entry takes the person with it, like settling. */
-    suspend fun deleteEntry(entry: LoanEntryEntity) = inTransaction {
-        val person = personOf(entry)
-        val rest = dao.entriesFor(person.id).filter { it.id != entry.id }
-        if (rest.isEmpty()) {
-            dao.deletePerson(person)
-        } else {
-            requireNotOverpaid(person, rest, "Delete the repayments first: they'd be more than what's left.")
-            dao.deleteEntry(entry)
+    suspend fun deleteEntry(entry: LoanEntryEntity): LoanPersonWithEntries? {
+        var settled: LoanPersonWithEntries? = null
+        inTransaction {
+            val person = personOf(entry)
+            val rest = dao.entriesFor(person.id).filter { it.id != entry.id }
+            if (rest.isEmpty()) {
+                dao.deletePerson(person)
+            } else {
+                dao.deleteEntry(entry)
+                settled = settleOrSyncSide(person)
+            }
         }
+        return settled
     }
 
     private fun requirePositive(amountMinor: Long) {
         if (amountMinor <= 0) throw LoanRuleViolation("Enter an amount above zero.")
     }
 
-    private fun requireNotOverpaid(person: LoanPersonEntity, entries: List<LoanEntryEntity>, message: String) {
-        if (loanBalance(person.direction, entries).leftMinor < 0) throw LoanRuleViolation(message)
+    /**
+     * After a change to [person]'s entries: if nothing is owed either way any more, settle
+     * them (delete the person and, by cascade, their entries) and return what was deleted,
+     * for Undo. Otherwise store the side the entries now end on and return null.
+     */
+    private suspend fun settleOrSyncSide(person: LoanPersonEntity): LoanPersonWithEntries? {
+        val entries = dao.entriesFor(person.id)
+        val ledger = loanLedger(entries) ?: return null
+        if (ledger.balance.leftMinor == 0L) {
+            dao.deletePerson(person)
+            return LoanPersonWithEntries(person, entries)
+        }
+        if (ledger.side != person.direction) dao.upsertPerson(person.copy(direction = ledger.side))
+        return null
     }
 
     private suspend fun personOf(entry: LoanEntryEntity): LoanPersonEntity =

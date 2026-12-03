@@ -59,8 +59,9 @@ Money you owe people, and money people owe you. Kept apart from
 towards **[Left this month](#left-this-month)** or any month scope.
 
 ### Person
-Someone you borrowed from or lent to. Their **direction** is fixed by their first entry:
-*Borrowed* means you owe them, *Lent* means they owe you. Names are unique ignoring
+Someone you borrowed from or lent to. Their **direction** says who owes whom now:
+*Borrowed* means you owe them, *Lent* means they owe you. The first entry sets it, and
+paying back more than is owed moves it (see [Loan entry](#loan-entry)). Names are unique ignoring
 case (in any script) and extra spaces, so typing "priya nair" adds to the existing
 Priya Nair. A person exists only while they have entries.
 Fields: `id` (UUID), `name`, `nameKey` (the name trimmed and lowercased: what the
@@ -68,15 +69,20 @@ unique index and lookups use), `direction`, `userId`.
 
 ### Loan entry
 One movement of money with a **[Person](#person)**: `direction`, `amount`, `date`,
-`note?` (what it was for). An entry in the person's own direction adds to what is owed
-("Borrowed more", "Lent more"); one the other way pays it back ("Returned", "Got back").
-**Left** = added − paid back, and no add, edit or delete may take it below zero.
+`note?` (what it was for), `createdAt`. A person's entries are replayed oldest first: an
+entry the way of the current side adds to what is owed ("Borrowed more", "Lent more");
+one the other way pays it back ("Returned", "Got back"). Paying back more than is owed is
+allowed: the excess becomes a debt the other way and the person moves sides (return
+₹5,000 of a ₹3,000 debt and they owe you ₹2,000). Each entry keeps the label of the side
+it was recorded against. **Left** = added − paid back since the side last changed.
 Tapping an entry in a person's history edits or deletes it; deleting their last
 entry removes the person.
 
 ### Settled
-Marking a **[Person](#person)** settled deletes them and all their entries (with a
-short Undo). There is no "settled" state kept: history ends with the debt.
+Settling a **[Person](#person)** deletes them and all their entries (with a short
+Undo). It happens on its own when an add, edit or delete leaves nothing owed either way
+(exactly ₹0), and the Settled button does it early. There is no "settled" state kept:
+history ends with the debt.
 
 ## Scope
 
