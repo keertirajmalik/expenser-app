@@ -132,7 +132,7 @@ Unit tests cover the logic that doesn't need a device:
 - day grouping and day labels;
 - the dashboard's month summary and category ranking;
 - the category filter and category rules;
-- loan balances, name matching and the repayment limit;
+- loan balances (including paying back more than is owed), name matching;
 - the backup codec and CSV export;
 - reminder scheduling.
 

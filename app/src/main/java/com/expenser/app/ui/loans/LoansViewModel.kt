@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.expenser.app.ExpenserApp
+import com.expenser.app.data.db.dao.LoanPersonWithEntries
 import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.model.LoanDirection
 import com.expenser.app.data.repo.LoanPersonRef
@@ -35,20 +36,32 @@ class LoansViewModel(private val loans: LoanRepository) : ViewModel() {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
+    /** Someone a change left owing nothing either way, already removed; the screen offers Undo. */
+    private val _autoSettled = MutableStateFlow<LoanPersonWithEntries?>(null)
+    val autoSettled: StateFlow<LoanPersonWithEntries?> = _autoSettled
+
     fun addEntry(person: LoanPersonRef, direction: LoanDirection, amountMinor: Long, date: String, note: String?) =
-        launchReporting("Couldn't save the entry.") { loans.addEntry(person, direction, amountMinor, date, note) }
+        launchReporting("Couldn't save the entry.") { offerUndo(loans.addEntry(person, direction, amountMinor, date, note)) }
 
     fun updateEntry(entry: LoanEntryEntity, direction: LoanDirection, amountMinor: Long, date: String, note: String?) =
-        launchReporting("Couldn't save the entry.") { loans.updateEntry(entry, direction, amountMinor, date, note) }
+        launchReporting("Couldn't save the entry.") { offerUndo(loans.updateEntry(entry, direction, amountMinor, date, note)) }
 
     fun deleteEntry(entry: LoanEntryEntity) =
-        launchReporting("Couldn't delete the entry.") { loans.deleteEntry(entry) }
+        launchReporting("Couldn't delete the entry.") { offerUndo(loans.deleteEntry(entry)) }
 
     fun settle(person: LoanPersonView) =
         launchReporting("Couldn't settle with ${person.firstName}.") { loans.settle(person.person) }
 
-    fun restore(person: LoanPersonView) =
-        launchReporting("Couldn't undo.") { loans.restore(person.person, person.entries) }
+    fun restore(person: LoanPersonView) = restore(person.toRecord())
+
+    fun restore(record: LoanPersonWithEntries) =
+        launchReporting("Couldn't undo.") { loans.restore(record.person, record.entries) }
+
+    private fun offerUndo(settled: LoanPersonWithEntries?) {
+        if (settled != null) _autoSettled.value = settled
+    }
+
+    fun consumeAutoSettled() { _autoSettled.value = null }
 
     private fun launchReporting(fallback: String, block: suspend () -> Unit) {
         viewModelScope.launch { runCatching { block() }.onFailure { report(it, fallback) } }

@@ -6,6 +6,7 @@ import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.model.LoanDirection
 import com.expenser.app.data.model.LoanDirection.Borrowed
 import com.expenser.app.data.model.LoanDirection.Lent
+import com.expenser.app.data.model.entryLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -61,19 +62,36 @@ class LoanPresentationTest {
     }
 
     @Test
-    fun `save label says what saving leaves`() {
+    fun `paying back past zero starts a balance on the other side, keeping earlier labels`() {
+        // Borrowed 5,000, returned 2,000, then returned 6,000: 3,000 of it repaid, 3,000 over.
+        val row = person("r", Borrowed, Borrowed to 5_000, Lent to 2_000, Lent to 6_000)
+        val view = listOf(row).toViews().single()
+
+        assertEquals(Lent, view.side) // Rahul now owes you
+        assertEquals(Triple(3_000L, 0L, 3_000L), view.balance.let { Triple(it.principalMinor, it.repaidMinor, it.leftMinor) })
+        assertEquals(
+            listOf("Returned", "Returned", "Borrowed"), // newest first; the overpaying entry is still a "Returned"
+            view.entries.map { entryLabel(view.sideAt(it), it.direction) },
+        )
+        assertEquals("3000 over · Person now owes you", overpaidNote(view, view.entries.first()) { "$it" })
+    }
+
+    @Test
+    fun `save label says what saving leaves, including moving to the other side`() {
         val money = { minor: Long -> "₹$minor" }
-        fun label(name: String?, personDir: LoanDirection?, left: Long, dir: LoanDirection, amount: Long?) =
-            saveLabel(name, personDir, left, dir, amount, money)
+        fun entry(id: String, dir: LoanDirection, amount: Long, at: Long) = LoanEntryEntity(id, "p", dir, amount, "2026-10-01", null, at)
+        val owe400 = listOf(entry("b", Borrowed, 500, 1), entry("r", Lent, 100, 2)) // you owe 400
+        fun label(name: String?, existing: List<LoanEntryEntity>, dir: LoanDirection?, amount: Long) =
+            saveLabel(name, dir?.let { ledgerAfter(existing, null, entry("new", it, amount, Long.MAX_VALUE)) }, money)
 
         val cases = listOf(
-            label(null, null, 0, Lent, 100) to "Pick or add a person",
-            label("Priya Nair", null, 0, Lent, null) to "Save",
-            label("Priya Nair", null, 0, Lent, 600) to "Save · Priya owes you ₹600",
-            label("Vikram Rao", null, 0, Borrowed, 150) to "Save · you owe Vikram ₹150",
-            label("Ananya Iyer", Borrowed, 400, Borrowed, 100) to "Save · you owe Ananya ₹500",
-            label("Ananya Iyer", Borrowed, 400, Lent, 100) to "Save · you owe Ananya ₹300",
-            label("Priya Nair", Lent, 400, Borrowed, 400) to "Save · all square with Priya",
+            label(null, emptyList(), Lent, 100) to "Pick or add a person",
+            label("Priya Nair", emptyList(), null, 0) to "Save",
+            label("Priya Nair", emptyList(), Lent, 600) to "Save · Priya owes you ₹600",
+            label("Ananya Iyer", owe400, Borrowed, 100) to "Save · you owe Ananya ₹500",
+            label("Ananya Iyer", owe400, Lent, 100) to "Save · you owe Ananya ₹300",
+            label("Ananya Iyer", owe400, Lent, 400) to "Save · all square, settles Ananya",
+            label("Ananya Iyer", owe400, Lent, 700) to "Save · Ananya owes you ₹300",
         )
         cases.forEach { (actual, expected) -> assertEquals(expected, actual) }
     }

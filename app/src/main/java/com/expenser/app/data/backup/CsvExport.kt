@@ -1,6 +1,7 @@
 package com.expenser.app.data.backup
 
 import com.expenser.app.data.model.entryLabel
+import com.expenser.app.data.model.loanLedger
 import kotlin.math.abs
 
 /**
@@ -31,9 +32,14 @@ object CsvExport {
             Row(t.date, t.name, t.amountMinor, categoryName[t.categoryId] ?: "", t.type.name, t.note)
         }
         val people = data.loans?.people.orEmpty().associateBy { it.id }
-        val loans = data.loans?.entries.orEmpty().mapNotNull { e ->
-            val person = people[e.personId] ?: return@mapNotNull null
-            Row(e.date, person.name, e.amountMinor, LOANS_CATEGORY, entryLabel(person.direction, e.direction), e.note)
+        // Each entry is labelled by the side it was recorded against, as in the app's history.
+        val byPerson = data.loans?.entries.orEmpty().groupBy { it.personId }
+        val loans = byPerson.flatMap { (personId, entries) ->
+            val person = people[personId] ?: return@flatMap emptyList()
+            val sideAt = loanLedger(entries)?.sideAt.orEmpty()
+            entries.map { e ->
+                Row(e.date, person.name, e.amountMinor, LOANS_CATEGORY, entryLabel(sideAt[e.id] ?: person.direction, e.direction), e.note)
+            }
         }
         return buildString {
             append(HEADER).append('\n')

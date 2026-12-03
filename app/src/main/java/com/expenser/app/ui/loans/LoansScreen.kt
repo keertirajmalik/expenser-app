@@ -98,6 +98,7 @@ fun LoansScreen(
     val people = loaded.orEmpty()
     val totals by viewModel.totals.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val autoSettled by viewModel.autoSettled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -117,11 +118,27 @@ fun LoansScreen(
         }
     }
 
+    // A repayment (or edit, or delete) left nobody owing anything: the person is already
+    // removed, as if Settled were tapped. Same short Undo as the Settled button.
+    LaunchedEffect(autoSettled) {
+        autoSettled?.let { record ->
+            val res = snackbarHostState.showSnackbar(
+                message = "All square with ${firstName(record.person.name)} · settled",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            // Consumed only once the snackbar is done: clearing it first changes this
+            // effect's key, which cancels the effect and the snackbar with it.
+            viewModel.consumeAutoSettled()
+            if (res == SnackbarResult.ActionPerformed) viewModel.restore(record)
+        }
+    }
+
     // Sides with anyone on them. The I owe / Owed to me switch only appears when both do;
     // with one side there is nothing to switch between, so that side is shown.
-    val sides = remember(people) { LoanDirection.entries.filter { side -> people.any { it.person.direction == side } } }
+    val sides = remember(people) { LoanDirection.entries.filter { side -> people.any { it.side == side } } }
     val side = sides.singleOrNull() ?: tab
-    val shown = remember(people, side) { people.filter { it.person.direction == side } }
+    val shown = remember(people, side) { people.filter { it.side == side } }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -356,7 +373,7 @@ private fun PersonCard(view: LoanPersonView, onClick: () -> Unit) {
 @Composable
 private fun BalanceTiles(view: LoanPersonView) {
     val owe = view.youOwe
-    val direction = view.person.direction
+    val direction = view.side
     val leftTint = Tint(if (isDarkScheme()) Color(0xFF3F3F46) else heroCardColor(), Color.White)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BalanceTile(

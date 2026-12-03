@@ -72,7 +72,7 @@ fun LoanHistorySheet(
     /** Open one entry to change or delete it. */
     onEditEntry: (LoanEntryEntity) -> Unit,
 ) {
-    val direction = view.person.direction
+    val direction = view.side
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -123,7 +123,7 @@ fun LoanHistorySheet(
             ) {
                 itemsIndexed(view.entries, key = { _, entry -> entry.id }) { index, entry ->
                     if (index > 0) HorizontalDivider(color = colors.surface)
-                    HistoryRow(direction, entry) { onEditEntry(entry) }
+                    HistoryRow(view.sideAt(entry), entry, overpaidNote(view, entry)) { onEditEntry(entry) }
                 }
             }
 
@@ -156,8 +156,13 @@ fun LoanHistorySheet(
     }
 }
 
+/**
+ * One entry, labelled by the side it was recorded against ([personDirection]), so a
+ * "Returned" stays one after the person later moves sides. [overpaid] explains an entry
+ * that paid back more than was owed.
+ */
 @Composable
-private fun HistoryRow(personDirection: LoanDirection, entry: LoanEntryEntity, onClick: () -> Unit) {
+private fun HistoryRow(personDirection: LoanDirection, entry: LoanEntryEntity, overpaid: String?, onClick: () -> Unit) {
     val repays = entry.direction != personDirection
     val accent = when {
         repays -> amountTextColor(EntryType.Income)
@@ -193,6 +198,9 @@ private fun HistoryRow(personDirection: LoanDirection, entry: LoanEntryEntity, o
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (overpaid != null) {
+                Text(overpaid, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = accent)
+            }
         }
         val sign = when {
             !repays -> ""
