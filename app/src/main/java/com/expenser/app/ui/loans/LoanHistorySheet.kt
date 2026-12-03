@@ -2,6 +2,7 @@ package com.expenser.app.ui.loans
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +68,8 @@ fun LoanHistorySheet(
     /** Open the entry sheet for this person in [LoanDirection]: theirs adds, the opposite repays. */
     onAdd: (LoanDirection) -> Unit,
     onSettle: () -> Unit,
+    /** Open one entry to change or delete it. */
+    onEditEntry: (LoanEntryEntity) -> Unit,
 ) {
     val direction = view.person.direction
     val colors = MaterialTheme.colorScheme
@@ -105,7 +109,7 @@ fun LoanHistorySheet(
 
             SectionLabel(
                 "History",
-                trailing = "${entriesLabel(view.entries.size)} · newest first",
+                trailing = "${entriesLabel(view.entries.size)} · tap one to edit",
                 modifier = Modifier.semantics { heading() },
             )
 
@@ -118,7 +122,7 @@ fun LoanHistorySheet(
             ) {
                 itemsIndexed(view.entries, key = { _, entry -> entry.id }) { index, entry ->
                     if (index > 0) HorizontalDivider(color = colors.surface)
-                    HistoryRow(direction, entry)
+                    HistoryRow(direction, entry) { onEditEntry(entry) }
                 }
             }
 
@@ -152,7 +156,7 @@ fun LoanHistorySheet(
 }
 
 @Composable
-private fun HistoryRow(personDirection: LoanDirection, entry: LoanEntryEntity) {
+private fun HistoryRow(personDirection: LoanDirection, entry: LoanEntryEntity, onClick: () -> Unit) {
     val repays = entry.direction != personDirection
     val accent = when {
         repays -> amountTextColor(EntryType.Income)
@@ -160,7 +164,10 @@ private fun HistoryRow(personDirection: LoanDirection, entry: LoanEntryEntity) {
         else -> amountTextColor(EntryType.Investment)
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Edit", role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -61,15 +61,18 @@ towards **[Left this month](#left-this-month)** or any month scope.
 ### Person
 Someone you borrowed from or lent to. Their **direction** is fixed by their first entry:
 *Borrowed* means you owe them, *Lent* means they owe you. Names are unique ignoring
-case and extra spaces, so typing "priya nair" adds to the existing Priya Nair.
-A person exists only while they have entries.
-Fields: `id` (UUID), `name`, `direction`, `userId`.
+case (in any script) and extra spaces, so typing "priya nair" adds to the existing
+Priya Nair. A person exists only while they have entries.
+Fields: `id` (UUID), `name`, `nameKey` (the name trimmed and lowercased: what the
+unique index and lookups use), `direction`, `userId`.
 
 ### Loan entry
 One movement of money with a **[Person](#person)**: `direction`, `amount`, `date`,
 `note?` (what it was for). An entry in the person's own direction adds to what is owed
-("Borrowed more", "Lent more"); one the other way pays it back ("Returned", "Got back")
-and can't exceed what is left. **Left** = added − paid back, never negative.
+("Borrowed more", "Lent more"); one the other way pays it back ("Returned", "Got back").
+**Left** = added − paid back, and no add, edit or delete may take it below zero.
+Tapping an entry in a person's history edits or deletes it; deleting their last
+entry removes the person.
 
 ### Settled
 Marking a **[Person](#person)** settled deletes them and all their entries (with a
@@ -94,7 +97,7 @@ From the top bar of each: **Categories** and **Profile**.
   import (JSON) and CSV export.
 
 Deferred: Excel import, auth, server sync, charts over time (trends across
-months), loans in backup export / import and CSV, editing or deleting a single loan entry.
+months), loans in backup export / import and CSV.
 
 ## Fixed decisions
 

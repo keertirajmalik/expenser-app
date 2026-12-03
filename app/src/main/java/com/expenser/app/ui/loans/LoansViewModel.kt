@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.expenser.app.ExpenserApp
+import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.model.LoanDirection
 import com.expenser.app.data.repo.LoanPersonRef
 import com.expenser.app.data.repo.LoanRepository
@@ -36,6 +37,12 @@ class LoansViewModel(private val loans: LoanRepository) : ViewModel() {
 
     fun addEntry(person: LoanPersonRef, direction: LoanDirection, amountMinor: Long, date: String, note: String?) =
         launchReporting("Couldn't save the entry.") { loans.addEntry(person, direction, amountMinor, date, note) }
+
+    fun updateEntry(entry: LoanEntryEntity, direction: LoanDirection, amountMinor: Long, date: String, note: String?) =
+        launchReporting("Couldn't save the entry.") { loans.updateEntry(entry, direction, amountMinor, date, note) }
+
+    fun deleteEntry(entry: LoanEntryEntity) =
+        launchReporting("Couldn't delete the entry.") { loans.deleteEntry(entry) }
 
     fun settle(person: LoanPersonView) =
         launchReporting("Couldn't settle with ${person.firstName}.") { loans.settle(person.person) }

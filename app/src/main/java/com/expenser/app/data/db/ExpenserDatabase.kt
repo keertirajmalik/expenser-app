@@ -46,11 +46,11 @@ abstract class ExpenserDatabase : RoomDatabase() {
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `loan_people` (`id` TEXT NOT NULL, `name` TEXT NOT NULL COLLATE NOCASE, " +
+                    "CREATE TABLE IF NOT EXISTS `loan_people` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, " +
                         "`direction` TEXT NOT NULL, `userId` TEXT NOT NULL, PRIMARY KEY(`id`))",
                 )
                 db.execSQL(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_loan_people_name_userId` ON `loan_people` (`name`, `userId`)",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_loan_people_nameKey_userId` ON `loan_people` (`nameKey`, `userId`)",
                 )
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `loan_entries` (`id` TEXT NOT NULL, `personId` TEXT NOT NULL, " +

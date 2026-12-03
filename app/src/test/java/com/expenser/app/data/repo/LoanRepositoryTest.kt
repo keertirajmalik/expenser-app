@@ -4,6 +4,7 @@ import com.expenser.app.data.db.dao.LoanDao
 import com.expenser.app.data.db.dao.LoanPersonWithEntries
 import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.db.entity.LoanPersonEntity
+import com.expenser.app.data.model.LoanDirection
 import com.expenser.app.data.model.LoanDirection.Borrowed
 import com.expenser.app.data.model.LoanDirection.Lent
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +16,7 @@ import org.junit.Test
 
 class LoanRepositoryTest {
 
-    /** In-memory LoanDao; `findPersonByName` ignores case like the NOCASE column does. */
+    /** In-memory LoanDao: lookups by the stored nameKey, as the unique index does. */
     private class FakeLoanDao : LoanDao {
         val people = mutableMapOf<String, LoanPersonEntity>()
         val entries = mutableListOf<LoanEntryEntity>()
@@ -24,32 +25,42 @@ class LoanRepositoryTest {
             flowOf(people.values.map { p -> LoanPersonWithEntries(p, entries.filter { it.personId == p.id }) })
 
         override suspend fun findPerson(id: String) = people[id]
-        override suspend fun findPersonByName(name: String, userId: String) =
-            people.values.firstOrNull { it.name.equals(name, ignoreCase = true) && it.userId == userId }
+        override suspend fun findPersonByKey(nameKey: String, userId: String) =
+            people.values.firstOrNull { it.nameKey == nameKey && it.userId == userId }
 
         override suspend fun entriesFor(personId: String) = entries.filter { it.personId == personId }
         override suspend fun insertPerson(person: LoanPersonEntity) { people[person.id] = person }
         override suspend fun insertEntry(entry: LoanEntryEntity) { entries += entry }
+        override suspend fun deleteEntry(entry: LoanEntryEntity) { entries.removeAll { it.id == entry.id } }
         override suspend fun deletePerson(person: LoanPersonEntity) {
             people -= person.id
             entries.removeAll { it.personId == person.id }
         }
         override suspend fun upsertPerson(person: LoanPersonEntity) { people[person.id] = person }
-        override suspend fun upsertEntries(entries: List<LoanEntryEntity>) { this.entries += entries }
+        override suspend fun upsertEntries(entries: List<LoanEntryEntity>) {
+            val ids = entries.map { it.id }.toSet()
+            this.entries.removeAll { it.id in ids }
+            this.entries += entries
+        }
     }
 
-    private val priya = LoanPersonEntity("p1", "Priya Nair", Lent, "u1")
+    private val priya = LoanPersonEntity("p1", "Priya Nair", "priya nair", Lent, "u1")
+    private val emile = LoanPersonEntity("p2", "Émile Roy", "émile roy", Borrowed, "u1")
+
+    private fun entry(id: String, direction: LoanDirection, amount: Long) =
+        LoanEntryEntity(id, "p1", direction, amount, "2026-10-05", null, createdAt = id.hashCode().toLong())
 
     private fun repo(dao: LoanDao) = LoanRepository(dao, { "u1" }) { block -> block() }
 
     @Test
-    fun `a typed name reuses the person who has it, ignoring case and spacing`() = runBlocking {
-        val dao = FakeLoanDao().apply { insertPerson(priya) }
+    fun `a typed name reuses the person who has it, ignoring case (any script) and spacing`() = runBlocking {
+        val dao = FakeLoanDao().apply { insertPerson(priya); insertPerson(emile) }
 
         repo(dao).addEntry(LoanPersonRef.Named("  priya   NAIR "), Lent, 2_000_00, "2026-12-01", null)
+        repo(dao).addEntry(LoanPersonRef.Named("ÉMILE roy"), Borrowed, 500_00, "2026-12-01", null)
 
-        assertEquals(1, dao.people.size)
-        assertEquals(listOf("p1"), dao.entries.map { it.personId })
+        assertEquals(2, dao.people.size)
+        assertEquals(listOf("p1", "p2"), dao.entries.map { it.personId })
     }
 
     @Test
@@ -59,7 +70,7 @@ class LoanRepositoryTest {
         repo(dao).addEntry(LoanPersonRef.Named("Vikram Rao"), Borrowed, 1_500_00, "2026-11-30", "Train tickets")
 
         val person = dao.people.values.single()
-        assertEquals("Vikram Rao" to Borrowed, person.name to person.direction)
+        assertEquals(Triple("Vikram Rao", "vikram rao", Borrowed), Triple(person.name, person.nameKey, person.direction))
         assertEquals("Train tickets", dao.entries.single().note)
     }
 
@@ -78,5 +89,34 @@ class LoanRepositoryTest {
 
         repo.addEntry(LoanPersonRef.Existing("p1"), Borrowed, 6_000_00, "2026-10-20", null)
         assertEquals(2, dao.entries.size)
+    }
+
+    @Test
+    fun `edits and deletes can't leave more paid back than was lent`() = runBlocking {
+        val lent = entry("e1", Lent, 6_000_00)
+        val gotBack = entry("e2", Borrowed, 2_000_00)
+        val dao = FakeLoanDao().apply { insertPerson(priya); insertEntry(lent); insertEntry(gotBack) }
+        val repo = repo(dao)
+
+        assertThrows(LoanRuleViolation::class.java) {
+            runBlocking { repo.updateEntry(lent, Lent, 1_999_99, lent.date, null) } // under what came back
+        }
+        assertThrows(LoanRuleViolation::class.java) {
+            runBlocking { repo.deleteEntry(lent) } // the repayment would be left owing nothing
+        }
+        assertEquals("rejected changes must not be written", listOf(lent, gotBack), dao.entries)
+
+        repo.updateEntry(lent, Lent, 2_000_00, lent.date, "Flat deposit") // exactly what came back
+        assertEquals(2_000_00L to "Flat deposit", dao.entries.single { it.id == "e1" }.let { it.amountMinor to it.note })
+    }
+
+    @Test
+    fun `deleting a person's last entry removes the person`() = runBlocking {
+        val only = entry("e1", Lent, 6_000_00)
+        val dao = FakeLoanDao().apply { insertPerson(priya); insertEntry(only) }
+
+        repo(dao).deleteEntry(only)
+
+        assertEquals(emptyMap<String, LoanPersonEntity>() to emptyList<LoanEntryEntity>(), dao.people to dao.entries)
     }
 }

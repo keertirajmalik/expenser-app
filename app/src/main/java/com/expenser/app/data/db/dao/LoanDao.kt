@@ -28,9 +28,8 @@ interface LoanDao {
     @Query("SELECT * FROM loan_people WHERE id = :id")
     suspend fun findPerson(id: String): LoanPersonEntity?
 
-    /** Case-insensitive: `name` is a NOCASE column. */
-    @Query("SELECT * FROM loan_people WHERE name = :name AND userId = :userId")
-    suspend fun findPersonByName(name: String, userId: String): LoanPersonEntity?
+    @Query("SELECT * FROM loan_people WHERE nameKey = :nameKey AND userId = :userId")
+    suspend fun findPersonByKey(nameKey: String, userId: String): LoanPersonEntity?
 
     @Query("SELECT * FROM loan_entries WHERE personId = :personId")
     suspend fun entriesFor(personId: String): List<LoanEntryEntity>
@@ -40,6 +39,9 @@ interface LoanDao {
 
     @Insert
     suspend fun insertEntry(entry: LoanEntryEntity)
+
+    @Delete
+    suspend fun deleteEntry(entry: LoanEntryEntity)
 
     /** Cascades to the person's entries. */
     @Delete

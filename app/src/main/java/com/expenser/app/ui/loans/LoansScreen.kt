@@ -107,6 +107,7 @@ fun LoansScreen(
     var entryOpen by rememberSaveable { mutableStateOf(false) }
     var entryPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var entryDirection by rememberSaveable { mutableStateOf(LoanDirection.Borrowed) }
+    var entryEditId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -134,6 +135,7 @@ fun LoansScreen(
         floatingActionButton = {
             AddFab("Add borrowed or lent money") {
                 entryPersonId = null
+                entryEditId = null
                 entryDirection = side
                 entryOpen = true
             }
@@ -187,6 +189,13 @@ fun LoansScreen(
                     historyId = null
                     entryPersonId = id
                     entryDirection = direction
+                    entryEditId = null
+                    entryOpen = true
+                },
+                onEditEntry = { entry ->
+                    historyId = null
+                    entryPersonId = id
+                    entryEditId = entry.id
                     entryOpen = true
                 },
                 onSettle = {
@@ -206,20 +215,37 @@ fun LoansScreen(
     }
 
     if (entryOpen) {
-        // Opened from a person's history: go back to it afterwards, to see the new entry.
+        // Opened from a person's history: go back to it afterwards, to see the change. If
+        // that was deleting their last entry, they're gone and the history clears itself.
         val close = {
             entryOpen = false
+            entryEditId = null
             historyId = entryPersonId
+        }
+        val editing = entryEditId?.let { id -> people.firstNotNullOfOrNull { p -> p.entries.firstOrNull { it.id == id } } }
+        // The entry went away (settled elsewhere): close rather than reopen as a blank new entry.
+        if (entryEditId != null && editing == null) {
+            LaunchedEffect(Unit) { close() }
+            return
         }
         LoanEntrySheet(
             people = people,
             lockedPersonId = entryPersonId,
             initialDirection = entryDirection,
+            editing = editing,
             onDismiss = close,
             onSave = { person, direction, amountMinor, date, note, landsOn ->
                 viewModel.addEntry(person, direction, amountMinor, date, note)
                 // Show the tab the entry lands on, or a first "I lent" would vanish off "I owe".
                 tab = landsOn
+                close()
+            },
+            onUpdate = { entry, direction, amountMinor, date, note ->
+                viewModel.updateEntry(entry, direction, amountMinor, date, note)
+                close()
+            },
+            onDelete = { entry ->
+                viewModel.deleteEntry(entry)
                 close()
             },
         )

@@ -7,6 +7,7 @@ import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.model.LoanDirection
 import com.expenser.app.data.model.loanBalance
 import com.expenser.app.data.model.normalizePersonName
+import com.expenser.app.data.model.personNameKey
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -27,11 +28,17 @@ class LoanRepository(
 ) {
     fun observePeople(): Flow<List<LoanPersonWithEntries>> = dao.observePeople()
 
+    /*
+     * Every change keeps what is left at zero or above. Below zero would mean more was
+     * paid back than borrowed, flipping who owes whom, which a person's fixed direction
+     * can't show. So a repayment can't exceed what is left, an edit can't push it under,
+     * and deleting a borrow that repayments depend on is refused.
+     */
+
     /**
      * Records [amountMinor] moving in [direction] with [person]. A typed name reuses the
      * person who already has it (ignoring case and extra spaces) and otherwise creates
-     * one, whose direction this first entry sets. A repayment can't be more than what is
-     * left: overpaying would flip who owes whom, which a person's fixed direction can't show.
+     * one, whose direction this first entry sets.
      */
     suspend fun addEntry(
         person: LoanPersonRef,
@@ -40,26 +47,57 @@ class LoanRepository(
         date: String,
         note: String?,
     ) {
-        if (amountMinor <= 0) throw LoanRuleViolation("Enter an amount above zero.")
+        requirePositive(amountMinor)
         inTransaction {
             val target = resolve(person, direction)
-            if (direction != target.direction) {
-                val left = loanBalance(target.direction, dao.entriesFor(target.id)).leftMinor
-                if (amountMinor > left) throw LoanRuleViolation("That's more than ${target.name} has left to pay.")
-            }
-            dao.insertEntry(
-                LoanEntryEntity(
-                    id = UUID.randomUUID().toString(),
-                    personId = target.id,
-                    direction = direction,
-                    amountMinor = amountMinor,
-                    date = date,
-                    note = note?.trim()?.ifBlank { null },
-                    createdAt = System.currentTimeMillis(),
-                ),
+            val entry = LoanEntryEntity(
+                id = UUID.randomUUID().toString(),
+                personId = target.id,
+                direction = direction,
+                amountMinor = amountMinor,
+                date = date,
+                note = note?.trim()?.ifBlank { null },
+                createdAt = System.currentTimeMillis(),
             )
+            requireNotOverpaid(target, dao.entriesFor(target.id) + entry, "That's more than ${target.name} has left to pay.")
+            dao.insertEntry(entry)
         }
     }
+
+    /** Changes an entry in place; it keeps its id, person and [LoanEntryEntity.createdAt]. */
+    suspend fun updateEntry(entry: LoanEntryEntity, direction: LoanDirection, amountMinor: Long, date: String, note: String?) {
+        requirePositive(amountMinor)
+        inTransaction {
+            val person = personOf(entry)
+            val updated = entry.copy(direction = direction, amountMinor = amountMinor, date = date, note = note?.trim()?.ifBlank { null })
+            val others = dao.entriesFor(person.id).filter { it.id != entry.id }
+            requireNotOverpaid(person, others + updated, "That would leave more paid back than ${person.name} borrowed or lent.")
+            dao.upsertEntries(listOf(updated))
+        }
+    }
+
+    /** Deletes one entry. The person's last entry takes the person with it, like settling. */
+    suspend fun deleteEntry(entry: LoanEntryEntity) = inTransaction {
+        val person = personOf(entry)
+        val rest = dao.entriesFor(person.id).filter { it.id != entry.id }
+        if (rest.isEmpty()) {
+            dao.deletePerson(person)
+        } else {
+            requireNotOverpaid(person, rest, "Delete the repayments first: they'd be more than what's left.")
+            dao.deleteEntry(entry)
+        }
+    }
+
+    private fun requirePositive(amountMinor: Long) {
+        if (amountMinor <= 0) throw LoanRuleViolation("Enter an amount above zero.")
+    }
+
+    private fun requireNotOverpaid(person: LoanPersonEntity, entries: List<LoanEntryEntity>, message: String) {
+        if (loanBalance(person.direction, entries).leftMinor < 0) throw LoanRuleViolation(message)
+    }
+
+    private suspend fun personOf(entry: LoanEntryEntity): LoanPersonEntity =
+        dao.findPerson(entry.personId) ?: throw LoanRuleViolation("That person has been settled and removed.")
 
     private suspend fun resolve(person: LoanPersonRef, direction: LoanDirection): LoanPersonEntity =
         when (person) {
@@ -69,8 +107,9 @@ class LoanRepository(
                 val name = normalizePersonName(person.name)
                 if (name.isEmpty()) throw LoanRuleViolation("Enter a name.")
                 val userId = currentUserId()
-                dao.findPersonByName(name, userId)
-                    ?: LoanPersonEntity(UUID.randomUUID().toString(), name, direction, userId)
+                val key = personNameKey(name)
+                dao.findPersonByKey(key, userId)
+                    ?: LoanPersonEntity(UUID.randomUUID().toString(), name, key, direction, userId)
                         .also { dao.insertPerson(it) }
             }
         }

@@ -20,4 +20,11 @@ fun loanBalance(direction: LoanDirection, entries: List<LoanEntryEntity>): LoanB
 /** Collapse runs of whitespace and trim, so "  Priya   Nair " is stored as "Priya Nair". */
 fun normalizePersonName(raw: String): String = raw.trim().replace(WHITESPACE, " ")
 
+/**
+ * What makes two names the same person: [normalizePersonName], then lowercased. Kotlin's
+ * lowercase folds every script, unlike SQLite's NOCASE (ASCII only), so "Émile" and
+ * "émile" share a key in the database just as they match in the entry sheet.
+ */
+fun personNameKey(raw: String): String = normalizePersonName(raw).lowercase()
+
 private val WHITESPACE = Regex("\\s+")

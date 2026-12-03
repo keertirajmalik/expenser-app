@@ -7,7 +7,7 @@ import com.expenser.app.data.db.entity.LoanPersonEntity
 import com.expenser.app.data.model.LoanBalance
 import com.expenser.app.data.model.LoanDirection
 import com.expenser.app.data.model.loanBalance
-import com.expenser.app.data.model.normalizePersonName
+import com.expenser.app.data.model.personNameKey
 import com.expenser.app.ui.common.formatMoneyShort
 
 /**
@@ -92,12 +92,9 @@ fun purposeLine(view: LoanPersonView): String? {
  * -1 when it doesn't. A blank query matches everyone at 0. Word starts only, so "ya"
  * doesn't pull up Priya.
  */
-fun nameMatchStart(name: String, query: String): Int = matchStart(name, matchKey(query))
+fun nameMatchStart(name: String, query: String): Int = matchStart(name, personNameKey(query))
 
-/** [query] as [matchStart] compares it; work it out once when matching many names. */
-fun matchKey(query: String): String = normalizePersonName(query).lowercase()
-
-/** [nameMatchStart] for a query already turned into a [matchKey]. */
+/** [nameMatchStart] for a query already turned into a [personNameKey]; work that out once when matching many names. */
 fun matchStart(name: String, q: String): Int {
     if (q.isEmpty()) return 0
     val lower = name.lowercase()
@@ -105,6 +102,10 @@ fun matchStart(name: String, q: String): Int {
     val i = lower.indexOf(" $q")
     return if (i < 0) -1 else i + 1
 }
+
+/** What an entry does to what's left: adds in the person's own direction, takes away as a repayment. */
+fun leftChange(personDirection: LoanDirection, direction: LoanDirection, amountMinor: Long): Long =
+    if (direction == personDirection) amountMinor else -amountMinor
 
 /** "1 person", "3 people". */
 fun peopleLabel(count: Int): String = if (count == 1) "1 person" else "$count people"

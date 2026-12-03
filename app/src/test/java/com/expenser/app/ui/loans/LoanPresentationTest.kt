@@ -13,7 +13,7 @@ class LoanPresentationTest {
 
     private fun person(id: String, direction: LoanDirection, vararg entries: Pair<LoanDirection, Long>) =
         LoanPersonWithEntries(
-            LoanPersonEntity(id, "Person $id", direction, "u1"),
+            LoanPersonEntity(id, "Person $id", "person $id", direction, "u1"),
             entries.mapIndexed { i, (dir, amount) -> LoanEntryEntity("$id-$i", id, dir, amount, "2026-10-0${i + 1}", null, createdAt = i.toLong()) },
         )
 
@@ -35,7 +35,7 @@ class LoanPresentationTest {
 
     @Test
     fun `same-day entries show the later-recorded one first, whatever order rows arrive in`() {
-        val person = LoanPersonEntity("a", "Ananya Iyer", Borrowed, "u1")
+        val person = LoanPersonEntity("a", "Ananya Iyer", "ananya iyer", Borrowed, "u1")
         fun entry(id: String, date: String, createdAt: Long) = LoanEntryEntity(id, "a", Borrowed, 100, date, null, createdAt)
         // Rows as an undo re-inserts them: newest first, so their rowids run backwards.
         val rows = listOf(entry("late", "2026-11-18", 30), entry("early", "2026-11-18", 20), entry("old", "2026-10-02", 10))

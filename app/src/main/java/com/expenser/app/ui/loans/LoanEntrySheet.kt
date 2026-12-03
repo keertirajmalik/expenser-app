@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,7 +56,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.expenser.app.data.model.EntryType
 import com.expenser.app.data.model.LoanDirection
+import com.expenser.app.data.db.entity.LoanEntryEntity
 import com.expenser.app.data.model.normalizePersonName
+import com.expenser.app.data.model.personNameKey
 import com.expenser.app.data.repo.LoanPersonRef
 import com.expenser.app.ui.common.AMOUNT_FORMAT_ERROR
 import com.expenser.app.ui.common.AmountField
@@ -67,6 +71,7 @@ import com.expenser.app.ui.common.SegmentedControl
 import com.expenser.app.ui.common.amountTextColor
 import com.expenser.app.ui.common.filledFieldColors
 import com.expenser.app.ui.common.formatMoneyShort
+import com.expenser.app.ui.common.minorToInput
 import com.expenser.app.ui.common.parseMoneyOrNull
 import java.time.LocalDate
 
@@ -75,7 +80,8 @@ private const val MAX_SUGGESTIONS = 5
 /**
  * Add money borrowed, lent, or paid back. From the + button the person is picked by
  * typing: matching people are offered, or the typed name becomes a new person. From a
- * person's history [lockedPersonId] fixes who it is for.
+ * person's history [lockedPersonId] fixes who it is for, and [editing] (an entry of
+ * theirs) opens it to change or delete.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +89,7 @@ fun LoanEntrySheet(
     people: List<LoanPersonView>,
     lockedPersonId: String?,
     initialDirection: LoanDirection,
+    editing: LoanEntryEntity?,
     onDismiss: () -> Unit,
     /** [landsOn] is the side the person ends up on: their direction, or this entry's for someone new. */
     onSave: (
@@ -93,15 +100,19 @@ fun LoanEntrySheet(
         note: String?,
         landsOn: LoanDirection,
     ) -> Unit,
+    onUpdate: (entry: LoanEntryEntity, direction: LoanDirection, amountMinor: Long, date: String, note: String?) -> Unit,
+    onDelete: (LoanEntryEntity) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var pickedId by rememberSaveable { mutableStateOf(lockedPersonId) }
     // The typed name (`query`) is the new person's name once "Add … as a new person" is tapped.
     var addingNew by rememberSaveable { mutableStateOf(false) }
-    var direction by rememberSaveable { mutableStateOf(initialDirection) }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var date by rememberSaveable(stateSaver = LocalDateSaver) { mutableStateOf(LocalDate.now()) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var direction by rememberSaveable { mutableStateOf(editing?.direction ?: initialDirection) }
+    var amount by rememberSaveable { mutableStateOf(editing?.let { minorToInput(it.amountMinor) } ?: "") }
+    var date by rememberSaveable(stateSaver = LocalDateSaver) {
+        mutableStateOf(editing?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now())
+    }
+    var note by rememberSaveable { mutableStateOf(editing?.note.orEmpty()) }
 
     val picked = pickedId?.let { id -> people.firstOrNull { it.person.id == id } }
     // Settled from elsewhere while this was open: nothing left to add to.
@@ -110,15 +121,20 @@ fun LoanEntrySheet(
         return
     }
     val personDirection = picked?.person?.direction
-    val left = picked?.balance?.leftMinor ?: 0L
     val repays = personDirection != null && direction != personDirection
+    // What is left without the entry being edited: the base this entry is added to.
+    val base = (picked?.balance?.leftMinor ?: 0L) -
+        (editing?.let { e -> personDirection?.let { leftChange(it, e.direction, e.amountMinor) } } ?: 0L)
 
     val parsed = parseMoneyOrNull(amount)
+    val after = parsed?.let { base + leftChange(personDirection ?: direction, direction, it) }
+    // Same rule as LoanRepository: what is left never goes below zero.
     val amountError = when {
         amount.isNotBlank() && parsed == null -> AMOUNT_FORMAT_ERROR
-        repays && parsed != null && parsed > left ->
-            if (left == 0L) "Nothing is left to pay back." else "Only ${formatMoneyShort(left)} is left."
-        else -> null
+        after == null || after >= 0 -> null
+        !repays -> "Can't be under ${formatMoneyShort(-base)}: that much is already paid back."
+        base <= 0 -> "Nothing is left to pay back."
+        else -> "Only ${formatMoneyShort(base)} is left."
     }
     val newName = query.takeIf { addingNew }
     val personName = picked?.person?.name ?: newName
@@ -139,7 +155,11 @@ fun LoanEntrySheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                if (lockedPersonId != null && picked != null) picked.person.name else "New entry",
+                when {
+                    editing != null -> "Edit entry"
+                    lockedPersonId != null && picked != null -> picked.person.name
+                    else -> "New entry"
+                },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() },
@@ -193,22 +213,57 @@ fun LoanEntrySheet(
 
             Button(
                 onClick = {
-                    val ref = picked?.let { LoanPersonRef.Existing(it.person.id) } ?: LoanPersonRef.Named(query)
-                    onSave(ref, direction, parsed!!, date.toString(), note.ifBlank { null }, personDirection ?: direction)
+                    if (editing != null) {
+                        onUpdate(editing, direction, parsed!!, date.toString(), note.ifBlank { null })
+                    } else {
+                        val ref = picked?.let { LoanPersonRef.Existing(it.person.id) } ?: LoanPersonRef.Named(query)
+                        onSave(ref, direction, parsed!!, date.toString(), note.ifBlank { null }, personDirection ?: direction)
+                    }
                 },
                 enabled = canSave,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text(
-                    saveLabel(personName, personDirection, left, direction, parsed),
+                    saveLabel(personName, personDirection, base, direction, parsed),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+
+            if (editing != null && picked != null) {
+                DeleteEntry(picked, base) { onDelete(editing) }
+            }
         }
+    }
+}
+
+/**
+ * Delete for an entry being edited. Deleting the last entry removes the person, and
+ * deleting a borrow that repayments depend on ([leftWithout] below zero) is refused.
+ */
+@Composable
+private fun DeleteEntry(person: LoanPersonView, leftWithout: Long, onDelete: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val last = person.entries.size == 1
+    val blocked = !last && leftWithout < 0
+    OutlinedButton(
+        onClick = onDelete,
+        enabled = !blocked,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.5.dp, if (blocked) colors.outlineVariant else colors.error),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+    ) { Text("Delete entry", fontWeight = FontWeight.SemiBold) }
+    val caption = when {
+        last -> "This is ${person.firstName}'s only entry: deleting it removes them."
+        blocked -> "Delete the repayments first: they'd be more than what's left."
+        else -> null
+    }
+    if (caption != null) {
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -268,13 +323,13 @@ private fun Suggestions(
     onPickNew: (String) -> Unit,
 ) {
     val typed = normalizePersonName(query)
-    val key = matchKey(typed)
+    val key = personNameKey(typed)
     val matches = people
         .map { it to matchStart(it.person.name, key) }
         .filter { it.second >= 0 }
         .sortedBy { it.second }
         .take(MAX_SUGGESTIONS)
-    val offerNew = typed.isNotEmpty() && people.none { it.person.name.equals(typed, ignoreCase = true) }
+    val offerNew = typed.isNotEmpty() && people.none { it.person.nameKey == key }
     if (matches.isEmpty() && !offerNew) return
 
     val colors = MaterialTheme.colorScheme
