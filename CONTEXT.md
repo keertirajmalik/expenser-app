@@ -53,9 +53,31 @@ The dashboard's headline: income minus expenses minus investments, within the
 **[Month scope](#month-scope)**. Negative means the month is overspent, and the
 dashboard says so ("Over income by …") rather than showing a minus sign.
 
+### Borrowed & lent
+Money you owe people, and money people owe you. Kept apart from
+**[Transactions](#transaction)**: it isn't income or spending, and it never counts
+towards **[Left this month](#left-this-month)** or any month scope.
+
+### Person
+Someone you borrowed from or lent to. Their **direction** is fixed by their first entry:
+*Borrowed* means you owe them, *Lent* means they owe you. Names are unique ignoring
+case and extra spaces, so typing "priya nair" adds to the existing Priya Nair.
+A person exists only while they have entries.
+Fields: `id` (UUID), `name`, `direction`, `userId`.
+
+### Loan entry
+One movement of money with a **[Person](#person)**: `direction`, `amount`, `date`,
+`note?` (what it was for). An entry in the person's own direction adds to what is owed
+("Borrowed more", "Lent more"); one the other way pays it back ("Returned", "Got back")
+and can't exceed what is left. **Left** = added − paid back, never negative.
+
+### Settled
+Marking a **[Person](#person)** settled deletes them and all their entries (with a
+short Undo). There is no "settled" state kept: history ends with the debt.
+
 ## Scope
 
-Bottom navigation: **Dashboard**, **Income**, **Expenses**, **Investments**.
+Bottom navigation: **Dashboard**, **Income**, **Expenses**, **Investments**, **Loans**.
 From the top bar of each: **Categories** and **Profile**.
 
 - **Dashboard:** "Left this month" hero card with an income split bar; Income /
@@ -63,12 +85,16 @@ From the top bar of each: **Categories** and **Profile**.
   entries.
 - **Lists:** grouped by day with subtotals; search, category chips, date-range
   and sort filters; add/edit in a bottom sheet; swipe to delete with undo.
+- **Loans (Borrowed & lent):** totals card (you owe / owed to you / net); I owe /
+  Owed to me switch; one compact card per person, tapping it opens their history
+  with Borrowed more / Returned (Lent more / Got back) and Settled. New entries pick
+  the person by typing: matching people are suggested, or the name becomes a new person.
 - **Categories:** filter by Type; this month's total per category.
 - **Profile:** name and photo, currency, theme, daily reminder, backup export /
   import (JSON) and CSV export.
 
 Deferred: Excel import, auth, server sync, charts over time (trends across
-months).
+months), loans in backup export / import and CSV, editing or deleting a single loan entry.
 
 ## Fixed decisions
 

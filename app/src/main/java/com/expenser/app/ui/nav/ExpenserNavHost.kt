@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,14 +45,16 @@ import com.expenser.app.ui.dashboard.DashboardScreen
 import com.expenser.app.ui.expense.ExpenseScreen
 import com.expenser.app.ui.income.IncomeScreen
 import com.expenser.app.ui.investment.InvestmentScreen
+import com.expenser.app.ui.loans.LoansScreen
 import com.expenser.app.ui.profile.ProfileScreen
 
-/** Bottom-navigation tabs; [type] is the entry type a list tab shows (null for the dashboard). */
+/** Bottom-navigation tabs; [type] is the entry type a list tab shows (null for the dashboard and loans). */
 private enum class Destination(val route: String, val label: String, val icon: ImageVector, val type: EntryType?) {
     Dashboard("dashboard", "Dashboard", Icons.Filled.Dashboard, null),
     Income("income", "Income", Icons.Filled.Payments, EntryType.Income),
     Expenses("expenses", "Expenses", Icons.AutoMirrored.Filled.ReceiptLong, EntryType.Expense),
     Investments("investments", "Investments", Icons.AutoMirrored.Filled.TrendingUp, EntryType.Investment),
+    Loans("loans", "Loans", Icons.Filled.SwapHoriz, null),
 }
 
 /**
@@ -106,6 +109,7 @@ fun ExpenserNavHost() {
             composable(Destination.Income.route) { IncomeScreen(openCategories, openProfile) }
             composable(Destination.Expenses.route) { ExpenseScreen(openCategories, openProfile) }
             composable(Destination.Investments.route) { InvestmentScreen(openCategories, openProfile) }
+            composable(Destination.Loans.route) { LoansScreen(openCategories, openProfile) }
             composable(CATEGORIES_ROUTE) { CategoryScreen(onBack = { navController.popBackStack() }) }
             composable(PROFILE_ROUTE) { ProfileScreen(onBack = { navController.popBackStack() }) }
         }

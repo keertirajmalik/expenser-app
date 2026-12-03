@@ -60,18 +60,15 @@ import com.expenser.app.ui.common.amountTextColor
 import com.expenser.app.ui.common.entriesLabel
 import com.expenser.app.ui.common.entryTypeTint
 import com.expenser.app.ui.common.formatMoneyShort
-import com.expenser.app.ui.common.isDarkScheme
+import com.expenser.app.ui.common.HeroMutedText
+import com.expenser.app.ui.common.heroCardColor
 import com.expenser.app.ui.common.linkColor
 import com.expenser.app.ui.common.shortDayLabel
 import com.expenser.app.ui.profile.ScreenTopActions
 import java.time.YearMonth
 import kotlin.math.abs
 
-// Hero card colours. Fixed rather than scheme slots: the card is deliberately the one
-// inverted element on the screen, in both themes.
-private val HeroLight = Color(0xFF09090B)
-private val HeroDark = Color(0xFF27272A)
-private val HeroMuted = Color(0xFFA1A1AA)
+// Split bar colours; the card itself is heroCardColor().
 private val SplitSpent = Color(0xFFFB7185)
 private val SplitInvested = Color(0xFF3B82F6)
 private val SplitLeft = Color.White
@@ -138,12 +135,12 @@ private fun HeroCard(summary: MonthSummary, month: YearMonth?) {
     }
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = if (isDarkScheme()) HeroDark else HeroLight,
+        color = heroCardColor(),
         contentColor = Color.White,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = HeroMuted)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = HeroMutedText)
             Text(
                 formatMoneyShort(abs(left)),
                 fontSize = 36.sp,
@@ -153,7 +150,7 @@ private fun HeroCard(summary: MonthSummary, month: YearMonth?) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(caption, style = MaterialTheme.typography.bodySmall, color = HeroMuted)
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = HeroMutedText)
             SplitBar(summary, modifier = Modifier.padding(top = 18.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -195,7 +192,7 @@ private fun RowScope.LegendItem(label: String, amountMinor: Long, dot: Color) {
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = HeroMuted)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = HeroMutedText)
         }
         Text(
             formatMoneyShort(amountMinor),
