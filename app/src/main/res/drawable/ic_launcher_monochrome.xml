@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Themed-icon layer (Android 13+): the launcher tints this with the wallpaper colours and
+  uses only its alpha, so the wallet's parts are told apart by opacity and cut-outs rather
+  than colour. The body has the pocket cut out of it, the pocket is half-strength with the
+  clasp cut out, and the clasp is solid again.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.6"
+        android:pathData="M37,40 L60,30.5 Q64,29 65.6,33 L68.4,40 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M38,40 H70 A8,8 0 0 1 78,48 V66 A8,8 0 0 1 70,74 H38 A8,8 0 0 1 30,66 V48 A8,8 0 0 1 38,40 Z M65,50 H73 A5,5 0 0 1 78,55 V59 A5,5 0 0 1 73,64 H65 A5,5 0 0 1 60,59 V55 A5,5 0 0 1 65,50 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:fillType="evenOdd"
+        android:pathData="M65,50 H73 A5,5 0 0 1 78,55 V59 A5,5 0 0 1 73,64 H65 A5,5 0 0 1 60,59 V55 A5,5 0 0 1 65,50 Z M64.9,57 A2.6,2.6 0 1 0 70.1,57 A2.6,2.6 0 1 0 64.9,57 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64.9,57 A2.6,2.6 0 1 0 70.1,57 A2.6,2.6 0 1 0 64.9,57 Z" />
+</vector>
